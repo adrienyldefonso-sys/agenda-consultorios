@@ -1,0 +1,65 @@
+# Agenda para Consultorios con Recordatorios por WhatsApp
+
+Aplicación web para que consultorios (médicos, dentales, psicológicos, etc.) en Perú gestionen sus citas y envíen recordatorios automáticos a sus pacientes por WhatsApp, con correo y Telegram como respaldo.
+
+Proyecto creado por **Becker** y **Sheila**, pensado para venderse a consultorios reales y como proyecto de portafolio.
+
+---
+
+## Stack tecnológico
+
+| Componente | Tecnología |
+|---|---|
+| Backend | Spring Boot (Java 21, Maven), Spring Security + JWT |
+| Recordatorios | Tarea programada `@Scheduled` cada 15 minutos que busca las citas de las próximas 24 horas |
+| Notificaciones | WhatsApp Cloud API de Meta (modo prueba, gratis), correo por Gmail SMTP y Telegram como respaldo |
+| Frontend | React + Vite + Tailwind CSS + FullCalendar |
+| Base de datos | MySQL / MariaDB |
+| Entorno local | Docker y Docker Compose |
+| Despliegue (gratis) | Vercel para el frontend; Railway o Render para el backend y la base de datos |
+
+Por ahora no se usa ninguna API de pago.
+
+---
+
+## Estructura del proyecto
+
+```
+agenda-consultorios/
+├── backend-springboot/    API REST en Spring Boot (seguridad JWT, citas, recordatorios y módulo de notificaciones)
+├── frontend-react/        Interfaz web en React + Vite + Tailwind + FullCalendar
+├── database-mysql/        Scripts SQL de la base de datos
+│   ├── migraciones/       Creación y cambios de tablas, en orden
+│   └── semillas/          Datos de prueba
+├── docker/                Dockerfiles y docker-compose para levantar todo en local
+├── docs/                  Documentación: arquitectura, decisiones, guías de despliegue
+└── README.md              Este archivo (incluye la bitácora de avances)
+```
+
+Cada carpeta tiene su propio `README.md` que explica qué va dentro.
+
+---
+
+## Flujo de trabajo con Git
+
+- `main` siempre tiene la versión estable.
+- Cada sección se trabaja en su propia rama, por ejemplo `feature/backend-base`, `feature/frontend-calendario` o `feature/notificaciones-whatsapp`.
+- Al terminar una sección se abre un Pull Request hacia `main` y se anota el avance en la bitácora.
+
+---
+
+## Bitácora de avances
+
+Cada paso del proyecto se registra aquí, del más reciente al más antiguo.
+
+| Fecha | Paso | Detalle |
+|---|---|---|
+| 2026-12-07 | 2. Primer commit en GitHub | Se subió la estructura base a la rama `main` y se definió el flujo de trabajo por ramas. |
+| 2026-12-07 | 1. Estructura base del monorepo | Se crearon las carpetas `backend-springboot`, `frontend-react`, `database-mysql` (con `migraciones` y `semillas`), `docker` y `docs`, cada una con su README, y este README raíz con el stack, la estructura y la bitácora. Todavía no hay código de aplicación. |
+
+---
+
+## Autores
+
+- Becker
+- Sheila
