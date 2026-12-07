@@ -54,6 +54,7 @@ Cada paso del proyecto se registra aquí, del más reciente al más antiguo.
 
 | Fecha | Paso | Detalle |
 |---|---|---|
+| 2026-12-07 | 3. Diseño de la base de datos | Rama `feature/database-schema`: migración `V1__esquema_inicial.sql` con las tablas consultorios, usuarios, doctores, pacientes, citas y recordatorios (índices para el scheduler de 24 h y teléfonos en formato +51), datos demo, `docker-compose.yml` con MySQL 8 que carga ambos scripts, y diagrama ER en Mermaid en `database-mysql/README.md`. |
 | 2026-12-07 | 2. Primer commit en GitHub | Se subió la estructura base a la rama `main` y se definió el flujo de trabajo por ramas. |
 | 2026-12-07 | 1. Estructura base del monorepo | Se crearon las carpetas `backend-springboot`, `frontend-react`, `database-mysql` (con `migraciones` y `semillas`), `docker` y `docs`, cada una con su README, y este README raíz con el stack, la estructura y la bitácora. Todavía no hay código de aplicación. |
 
