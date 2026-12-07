@@ -26,13 +26,17 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=-05:00
+      # Permite crear triggers a un usuario sin SUPER cuando el binlog está
+      # activo (lo necesitará Flyway desde el backend)
+      - --log-bin-trust-function-creators=1
     ports:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      # Se ejecutan en orden alfabético: primero el esquema, luego los datos demo
+      # Se ejecutan en orden alfabético: primero las migraciones, luego los datos demo
       - ../database-mysql/migraciones/V1__esquema_inicial.sql:/docker-entrypoint-initdb.d/01_esquema_inicial.sql:ro
-      - ../database-mysql/semillas/datos_demo.sql:/docker-entrypoint-initdb.d/02_datos_demo.sql:ro
+      - ../database-mysql/migraciones/V2__modelo_profesional.sql:/docker-entrypoint-initdb.d/02_modelo_profesional.sql:ro
+      - ../database-mysql/semillas/datos_demo.sql:/docker-entrypoint-initdb.d/03_datos_demo.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
       interval: 10s

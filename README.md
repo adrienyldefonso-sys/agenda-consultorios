@@ -54,6 +54,7 @@ Cada paso del proyecto se registra aquí, del más reciente al más antiguo.
 
 | Fecha | Paso | Detalle |
 |---|---|---|
+| 2026-12-07 | 4. Modelo de datos profesional | Rama `feature/database-profesional`: investigación documentada en `docs/investigacion-base-de-datos.md` (HL7 FHIR R5, Ley 29733 y su reglamento, opt-in de WhatsApp, multi-consultorio, zona horaria) y migración `V2__modelo_profesional.sql` con estados de cita FHIR, horarios, bloqueos y feriados, trigger contra cruces de citas probado con concurrencia, consentimientos con historial, auditoría, tokens de refresco y estados del webhook de WhatsApp. Probado en MySQL 8.0 y MariaDB 10.11. |
 | 2026-12-07 | 3. Diseño de la base de datos | Rama `feature/database-schema`: migración `V1__esquema_inicial.sql` con las tablas consultorios, usuarios, doctores, pacientes, citas y recordatorios (índices para el scheduler de 24 h y teléfonos en formato +51), datos demo, `docker-compose.yml` con MySQL 8 que carga ambos scripts, y diagrama ER en Mermaid en `database-mysql/README.md`. |
 | 2026-12-07 | 2. Primer commit en GitHub | Se subió la estructura base a la rama `main` y se definió el flujo de trabajo por ramas. |
 | 2026-12-07 | 1. Estructura base del monorepo | Se crearon las carpetas `backend-springboot`, `frontend-react`, `database-mysql` (con `migraciones` y `semillas`), `docker` y `docs`, cada una con su README, y este README raíz con el stack, la estructura y la bitácora. Todavía no hay código de aplicación. |
