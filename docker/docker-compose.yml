@@ -1,0 +1,44 @@
+# Entorno local de la Agenda para Consultorios.
+# Por ahora solo levanta la base de datos; el backend y el frontend se
+# agregarán en sus propias ramas.
+#
+# Uso (desde la carpeta docker/):
+#   copy .env.example .env      (PowerShell: Copy-Item .env.example .env)
+#   docker compose up -d
+#
+# Los scripts de /docker-entrypoint-initdb.d solo se ejecutan la PRIMERA vez,
+# cuando el volumen está vacío. Para recargarlos: docker compose down -v
+
+name: agenda-consultorios
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: agenda-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_local_123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-agenda_consultorios}
+      MYSQL_USER: ${MYSQL_USER:-agenda}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-agenda_local_123}
+      TZ: America/Lima
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=-05:00
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Se ejecutan en orden alfabético: primero el esquema, luego los datos demo
+      - ../database-mysql/migraciones/V1__esquema_inicial.sql:/docker-entrypoint-initdb.d/01_esquema_inicial.sql:ro
+      - ../database-mysql/semillas/datos_demo.sql:/docker-entrypoint-initdb.d/02_datos_demo.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
