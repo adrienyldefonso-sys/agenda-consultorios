@@ -57,6 +57,17 @@ server:
 
 agenda:
   zona-horaria: America/Lima
+  cors:
+    origenes: ${CORS_ORIGENES:http://localhost:5173}
+  seguridad:
+    # Clave HMAC para firmar los JWT. El valor por defecto SOLO sirve en desarrollo;
+    # en producción el perfil prod exige la variable JWT_SECRETO.
+    jwt-secreto: ${JWT_SECRETO:dev-solo-local-cambiar-en-produccion-0123456789abcdef}
+    emisor: agenda-consultorios
+    duracion-acceso: 15m
+    duracion-refresco: 7d
+    max-intentos: 5
+    duracion-bloqueo: 15m
 
 springdoc:
   api-docs:

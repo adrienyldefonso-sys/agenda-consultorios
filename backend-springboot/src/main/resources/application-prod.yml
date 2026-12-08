@@ -8,6 +8,11 @@ spring:
     # En producción la base debe nacer con Flyway; no se asume una base de docker-compose
     baseline-on-migrate: false
 
+agenda:
+  seguridad:
+    # Sin valor por defecto: si falta JWT_SECRETO la aplicación no arranca
+    jwt-secreto: ${JWT_SECRETO}
+
 server:
   forward-headers-strategy: framework
   shutdown: graceful

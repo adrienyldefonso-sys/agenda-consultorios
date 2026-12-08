@@ -10,6 +10,8 @@ import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
+import pe.agendaconsultorios.seguridad.UsuarioActual;
+
 /**
  * Auditoría automática de JPA: llena creado_en, actualizado_en, creado_por y actualizado_por.
  * Está en una clase aparte (y no en la clase principal) para que las pruebas de
@@ -24,12 +26,9 @@ public class JpaConfig {
         return () -> Optional.of(LocalDateTime.now(reloj));
     }
 
-    /**
-     * Usuario que hace el cambio. Mientras no exista inicio de sesión no hay usuario;
-     * en la rama feature/backend-auth se obtendrá del JWT.
-     */
+    /** Usuario que hace el cambio, tomado del JWT (vacío en tareas sin sesión). */
     @Bean
-    public AuditorAware<Long> auditorActual() {
-        return Optional::empty;
+    public AuditorAware<Long> auditorActual(UsuarioActual usuarioActual) {
+        return usuarioActual::idUsuario;
     }
 }

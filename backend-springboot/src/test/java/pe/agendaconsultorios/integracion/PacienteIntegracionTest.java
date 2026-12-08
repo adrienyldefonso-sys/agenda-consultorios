@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
-import pe.agendaconsultorios.comun.tenant.ConsultorioActual;
 
 class PacienteIntegracionTest extends PruebaIntegracion {
 
@@ -23,7 +22,7 @@ class PacienteIntegracionTest extends PruebaIntegracion {
 
     @Test
     void registraYNormalizaElTelefono() throws Exception {
-        mvc.perform(post("/api/v1/pacientes").header(ConsultorioActual.CABECERA, 1)
+        mvc.perform(post("/api/v1/pacientes").header(AUTORIZACION, bearer(ADMIN_UNO))
                         .contentType(MediaType.APPLICATION_JSON).content(NUEVO))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.telefono").value("+51912345678"))
@@ -34,7 +33,7 @@ class PacienteIntegracionTest extends PruebaIntegracion {
 
     @Test
     void noPermiteDosPacientesConElMismoDocumento() throws Exception {
-        mvc.perform(post("/api/v1/pacientes").header(ConsultorioActual.CABECERA, 1)
+        mvc.perform(post("/api/v1/pacientes").header(AUTORIZACION, bearer(ADMIN_UNO))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(NUEVO.replace("72345678", "45678912")))
                 .andExpect(status().isConflict())
@@ -43,7 +42,7 @@ class PacienteIntegracionTest extends PruebaIntegracion {
 
     @Test
     void elMismoDocumentoPuedeExistirEnOtroConsultorio() throws Exception {
-        mvc.perform(post("/api/v1/pacientes").header(ConsultorioActual.CABECERA, 2)
+        mvc.perform(post("/api/v1/pacientes").header(AUTORIZACION, bearer(ADMIN_DOS))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(NUEVO.replace("72345678", "45678912")))
                 .andExpect(status().isCreated());
@@ -51,9 +50,9 @@ class PacienteIntegracionTest extends PruebaIntegracion {
 
     @Test
     void unConsultorioNoVeLosPacientesDeOtro() throws Exception {
-        mvc.perform(get("/api/v1/pacientes/1").header(ConsultorioActual.CABECERA, 2))
+        mvc.perform(get("/api/v1/pacientes/1").header(AUTORIZACION, bearer(ADMIN_DOS)))
                 .andExpect(status().isNotFound());
-        mvc.perform(get("/api/v1/pacientes").header(ConsultorioActual.CABECERA, 2))
+        mvc.perform(get("/api/v1/pacientes").header(AUTORIZACION, bearer(ADMIN_DOS)))
                 .andExpect(jsonPath("$.totalElementos").value(1))
                 .andExpect(jsonPath("$.contenido[0].nombres").value("Lucía"));
     }
@@ -61,21 +60,21 @@ class PacienteIntegracionTest extends PruebaIntegracion {
     @Test
     void buscaPorApellidoDocumentoOTelefono() throws Exception {
         for (String texto : new String[] {"ramírez", "4567", "987654321"}) {
-            mvc.perform(get("/api/v1/pacientes").param("q", texto).header(ConsultorioActual.CABECERA, 1))
+            mvc.perform(get("/api/v1/pacientes").param("q", texto).header(AUTORIZACION, bearer(ADMIN_UNO)))
                     .andExpect(jsonPath("$.totalElementos").value(1));
         }
     }
 
     @Test
     void borradoLogicoYRestauracionAlVolverARegistrarlo() throws Exception {
-        mvc.perform(delete("/api/v1/pacientes/1").header(ConsultorioActual.CABECERA, 1))
+        mvc.perform(delete("/api/v1/pacientes/1").header(AUTORIZACION, bearer(ADMIN_UNO)))
                 .andExpect(status().isNoContent());
-        mvc.perform(get("/api/v1/pacientes/1").header(ConsultorioActual.CABECERA, 1))
+        mvc.perform(get("/api/v1/pacientes/1").header(AUTORIZACION, bearer(ADMIN_UNO)))
                 .andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT eliminado_en IS NOT NULL FROM pacientes WHERE id = 1", Boolean.class))
                 .isTrue();
 
-        mvc.perform(post("/api/v1/pacientes").header(ConsultorioActual.CABECERA, 1)
+        mvc.perform(post("/api/v1/pacientes").header(AUTORIZACION, bearer(ADMIN_UNO))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(NUEVO.replace("72345678", "45678912")))
                 .andExpect(status().isCreated())
@@ -87,21 +86,42 @@ class PacienteIntegracionTest extends PruebaIntegracion {
     void bloqueoOptimistaRechazaUnaVersionVieja() throws Exception {
         String edicion = NUEVO.replace("72345678", "45678912").replace("}", ",\"version\":%d}");
 
-        mvc.perform(put("/api/v1/pacientes/1").header(ConsultorioActual.CABECERA, 1)
+        mvc.perform(put("/api/v1/pacientes/1").header(AUTORIZACION, bearer(ADMIN_UNO))
                         .contentType(MediaType.APPLICATION_JSON).content(edicion.formatted(0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
 
-        mvc.perform(put("/api/v1/pacientes/1").header(ConsultorioActual.CABECERA, 1)
+        mvc.perform(put("/api/v1/pacientes/1").header(AUTORIZACION, bearer(ADMIN_UNO))
                         .contentType(MediaType.APPLICATION_JSON).content(edicion.formatted(0)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.codigo").value("CONFLICTO_DE_VERSION"));
     }
 
     @Test
-    void sinCabeceraDeConsultorioResponde400() throws Exception {
+    void sinTokenResponde401() throws Exception {
         mvc.perform(get("/api/v1/pacientes"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.codigo").value("CONSULTORIO_REQUERIDO"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"));
+    }
+
+    @Test
+    void registrarQuedaAuditadoConElUsuarioDelToken() throws Exception {
+        mvc.perform(post("/api/v1/pacientes").header(AUTORIZACION, bearer(RECEPCION_UNO))
+                        .contentType(MediaType.APPLICATION_JSON).content(NUEVO))
+                .andExpect(status().isCreated());
+
+        assertThat(jdbc.queryForObject("SELECT creado_por FROM pacientes WHERE numero_documento = '72345678'",
+                Long.class)).isEqualTo(RECEPCION_UNO);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM auditoria
+                 WHERE accion = 'CREAR' AND entidad = 'pacientes' AND usuario_id = ? AND consultorio_id = 1""",
+                Integer.class, RECEPCION_UNO)).isEqualTo(1);
+    }
+
+    @Test
+    void recepcionNoPuedeEliminarPacientes() throws Exception {
+        mvc.perform(delete("/api/v1/pacientes/1").header(AUTORIZACION, bearer(RECEPCION_UNO)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("ACCESO_DENEGADO"));
     }
 }
