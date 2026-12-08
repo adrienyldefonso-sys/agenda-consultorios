@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pe.agendaconsultorios.auditoria.AccionAuditoria;
+import pe.agendaconsultorios.auditoria.AuditoriaService;
 import pe.agendaconsultorios.cita.CitaRepository;
 import pe.agendaconsultorios.comun.error.CodigosError;
 import pe.agendaconsultorios.comun.error.RecursoNoEncontradoException;
@@ -25,14 +27,16 @@ public class PacienteService {
     private final CitaRepository citas;
     private final PacienteMapper mapper;
     private final ConsultorioActual consultorioActual;
+    private final AuditoriaService auditoria;
     private final Clock reloj;
 
     public PacienteService(PacienteRepository pacientes, CitaRepository citas, PacienteMapper mapper,
-            ConsultorioActual consultorioActual, Clock reloj) {
+            ConsultorioActual consultorioActual, AuditoriaService auditoria, Clock reloj) {
         this.pacientes = pacientes;
         this.citas = citas;
         this.mapper = mapper;
         this.consultorioActual = consultorioActual;
+        this.auditoria = auditoria;
         this.reloj = reloj;
     }
 
@@ -42,9 +46,11 @@ public class PacienteService {
         return PaginaResponse.de(pacientes.buscar(consultorioActual.id(), filtro, pageable), mapper::aResponse);
     }
 
-    @Transactional(readOnly = true)
+    /** Ver la ficha completa queda auditado (Ley 29733: acceso a datos personales de salud). */
     public PacienteResponse obtener(Long id) {
-        return mapper.aResponse(buscarActivo(id));
+        Paciente paciente = buscarActivo(id);
+        auditoria.registrar(paciente.getConsultorioId(), AccionAuditoria.VER, "pacientes", paciente.getId());
+        return mapper.aResponse(paciente);
     }
 
     /**
@@ -70,8 +76,12 @@ public class PacienteService {
                     return nuevo;
                 });
 
+        boolean restaurado = paciente.getId() != null;
         mapper.copiar(request, paciente);
-        return mapper.aResponse(pacientes.saveAndFlush(paciente));
+        Paciente guardado = pacientes.saveAndFlush(paciente);
+        auditoria.registrar(consultorioId, restaurado ? AccionAuditoria.ACTUALIZAR : AccionAuditoria.CREAR,
+                "pacientes", guardado.getId());
+        return mapper.aResponse(guardado);
     }
 
     public PacienteResponse actualizar(Long id, PacienteRequest request) {
@@ -87,7 +97,9 @@ public class PacienteService {
                 });
 
         mapper.copiar(request, paciente);
-        return mapper.aResponse(pacientes.saveAndFlush(paciente));
+        Paciente guardado = pacientes.saveAndFlush(paciente);
+        auditoria.registrar(guardado.getConsultorioId(), AccionAuditoria.ACTUALIZAR, "pacientes", guardado.getId());
+        return mapper.aResponse(guardado);
     }
 
     /**
@@ -103,6 +115,7 @@ public class PacienteService {
                     "El paciente tiene %d cita(s) pendiente(s). Cancélalas antes de eliminarlo.".formatted(futuras));
         }
         paciente.eliminar(ahora);
+        auditoria.registrar(paciente.getConsultorioId(), AccionAuditoria.ELIMINAR, "pacientes", paciente.getId());
     }
 
     Paciente buscarActivo(Long id) {

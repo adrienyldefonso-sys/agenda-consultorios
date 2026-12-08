@@ -1,8 +1,8 @@
 # Backend (Spring Boot)
 
-API REST de la Agenda para Consultorios: pacientes, doctores, servicios y citas, con reglas de negocio de un consultorio real en Perú.
+API REST de la Agenda para Consultorios: pacientes, doctores, servicios y citas, con reglas de negocio de un consultorio real en Perú, protegida con JWT y roles.
 
-> Estado: **rama 3, `feature/backend-base`**. El inicio de sesión (JWT) llega en `feature/backend-auth` y los recordatorios en `feature/backend-notificaciones`. Ver [docs/PLANIFICACION.md](../docs/PLANIFICACION.md).
+> Estado: **rama 4, `feature/backend-auth`** (sobre la base de la rama 3). Los recordatorios llegan en `feature/backend-notificaciones`. Ver [docs/PLANIFICACION.md](../docs/PLANIFICACION.md).
 
 ## Stack
 
@@ -15,6 +15,7 @@ API REST de la Agenda para Consultorios: pacientes, doctores, servicios y citas,
 | Persistencia | Spring Data JPA con `ddl-auto=validate` |
 | DTOs y mapeo | `record` de Java y MapStruct |
 | Validación | Bean Validation con validadores propios (celular peruano, DNI/CE/pasaporte) |
+| Seguridad | Spring Security 7 como servidor de recursos OAuth 2.0: JWT HS256 (Nimbus), BCrypt, `@PreAuthorize` por rol |
 | Errores | Problem Details (RFC 9457) en español con código estable |
 | Documentación | OpenAPI 3.1 y Swagger UI (springdoc) |
 | Pruebas | JUnit 5, Mockito, MockMvc y Testcontainers con MySQL real |
@@ -44,10 +45,20 @@ En Linux o macOS se usa `./mvnw` en lugar de `.\mvnw.cmd`.
 | OpenAPI (JSON) | http://localhost:8080/v3/api-docs |
 | Salud | http://localhost:8080/actuator/health |
 
-Mientras no exista login, **todas las llamadas a `/api/**` necesitan la cabecera `X-Consultorio-Id`** (en los datos demo es `1`). Swagger UI ya la muestra en cada endpoint.
+Todas las rutas de `/api/**`, salvo login, refresh y logout, **necesitan un token**. Usuarios demo (contraseña `Demo1234!`):
+
+| Correo | Rol |
+|---|---|
+| `admin@consultoriodemo.pe` | ADMIN |
+| `recepcion@consultoriodemo.pe` | RECEPCION |
+| `dra.quispe@consultoriodemo.pe` | DOCTOR (ficha de la Dra. Quispe) |
+
+En Swagger UI: ejecuta `POST /api/v1/auth/login`, copia `tokenAcceso`, pulsa **Authorize** y pégalo. Desde PowerShell:
 
 ```powershell
-curl.exe -H "X-Consultorio-Id: 1" http://localhost:8080/api/v1/citas
+$login = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/auth/login `
+  -ContentType "application/json" -Body '{"email":"recepcion@consultoriodemo.pe","password":"Demo1234!"}'
+Invoke-RestMethod -Uri http://localhost:8080/api/v1/citas -Headers @{ Authorization = "Bearer $($login.tokenAcceso)" }
 ```
 
 ### Pruebas
@@ -56,7 +67,7 @@ curl.exe -H "X-Consultorio-Id: 1" http://localhost:8080/api/v1/citas
 .\mvnw.cmd verify
 ```
 
-Hay 63 pruebas. Las de integración (`*IntegracionTest`) levantan un MySQL 8 temporal con Testcontainers, aplican V1 y V2 con Flyway y validan el esquema; **si Docker no está encendido se omiten** en lugar de fallar.
+Hay 78 pruebas. Las de integración (`*IntegracionTest`, 32 en total) levantan un MySQL 8 temporal con Testcontainers, aplican V1 y V2 con Flyway, validan el esquema y prueban login, roles y aislamiento entre consultorios; **si Docker no está encendido se omiten** en lugar de fallar (revisa que diga `Skipped: 0`).
 
 ## Perfiles
 
@@ -75,6 +86,8 @@ Variables de entorno:
 | `DB_USER`, `DB_PASSWORD` | `agenda`, `agenda_local_123` | Credenciales |
 | `PORT` | `8080` | Puerto HTTP (Railway y Render lo definen solos) |
 | `SPRING_PROFILES_ACTIVE` | `dev` | `prod` en producción |
+| `JWT_SECRETO` | clave de desarrollo | **Obligatoria en prod**: clave HMAC de 32 bytes o más (por ejemplo, 64 caracteres aleatorios) |
+| `CORS_ORIGENES` | `http://localhost:5173` | Orígenes del frontend, separados por coma |
 | `SWAGGER_ENABLED` | `false` en prod | Publicar la documentación |
 
 ## Arquitectura
@@ -91,6 +104,8 @@ src/main/java/pe/agendaconsultorios/
 │   ├── tenant/        ConsultorioActual: de qué consultorio es la solicitud
 │   ├── validacion/    @TelefonoPeruano, @DocumentoValido
 │   └── web/           PaginaResponse
+├── seguridad/         Spring Security, JWT, login, refresco rotativo, roles
+├── auditoria/         Bitácora de accesos y cambios (Ley 29733)
 ├── consultorio/       Entidad del tenant
 ├── doctor/            Doctores y horarios semanales
 ├── servicio/          Catálogo de servicios
@@ -101,7 +116,8 @@ src/main/java/pe/agendaconsultorios/
 
 ```mermaid
 flowchart LR
-    Cliente -->|HTTP + X-Consultorio-Id| Controller
+    Cliente -->|Authorization: Bearer JWT| Seguridad[Spring Security]
+    Seguridad -->|rol y consultorio del token| Controller
     Controller -->|DTO record| Service
     Service --> Repository
     Service --> Disponibilidad[DisponibilidadService]
@@ -115,7 +131,7 @@ flowchart LR
 
 - **El esquema lo maneja Flyway, no Hibernate.** El `pom.xml` copia `database-mysql/migraciones/V*.sql` al classpath, así el SQL vive en un solo lugar. Hibernate corre con `ddl-auto=validate`: si una entidad no coincide con la base, la aplicación no arranca.
 - **Base creada por docker-compose.** Esa base ya tiene V1 y V2 pero no la tabla de Flyway; con `baseline-on-migrate` Flyway la marca como versión 2 y solo aplicará lo nuevo (V3 en adelante). En `prod` está apagado: la base debe nacer con Flyway.
-- **Multi-consultorio explícito.** Cada consulta filtra por `consultorio_id` usando `ConsultorioActual`. Hoy lo resuelve la cabecera `X-Consultorio-Id`; en la rama de autenticación se cambia la implementación para leerlo del JWT sin tocar ningún servicio. Pedir un recurso de otro consultorio responde 404, para no revelar qué ids existen. La base además lo garantiza con llaves foráneas compuestas.
+- **Multi-consultorio explícito.** Cada consulta filtra por `consultorio_id` usando `ConsultorioActual`, que lo lee del claim `consultorio` del JWT: lo fija el servidor al iniciar sesión y viaja firmado, el cliente no puede elegir otro. Pedir un recurso de otro consultorio responde 404, para no revelar qué ids existen. La base además lo garantiza con llaves foráneas compuestas.
 - **Sin cruces de citas, en dos capas.** El servicio revisa el cruce antes de guardar (mensaje claro) y el trigger `trg_citas_sin_cruce_*` es la última barrera cuando dos personas reservan a la vez. Ambos casos responden `409 CITA_CRUZADA`. Los rangos son `[inicio, fin)`: una cita puede empezar justo cuando termina otra.
 - **Disponibilidad con sobrecupo.** Fuera del horario del doctor, en feriado o en un bloqueo responde `422 FUERA_DE_DISPONIBILIDAD` con la lista de motivos; recepción puede forzar un sobrecupo con `forzarFueraDeHorario: true`. Un cruce con otra cita nunca se puede forzar.
 - **Estados HL7 FHIR.** Las transiciones viven en `EstadoCita` y en los métodos de `Cita`; una transición inválida responde `409 TRANSICION_INVALIDA`. Las citas no se borran: se anulan con `registro-erroneo` (FHIR `entered-in-error`).
@@ -125,12 +141,37 @@ flowchart LR
 - **Hora de Lima sin conversiones.** Las columnas `DATETIME` guardan hora local de Lima. La aplicación usa un `Clock` de `America/Lima` y `hibernate.type.java_time_use_direct_jdbc=true`, así un `LocalDateTime` llega a la base tal cual aunque el servidor esté en UTC (se comprobó que sin esa opción se desfasaba 5 horas).
 - **Consentimiento (Ley 29733).** Un paciente nuevo nace con `aceptaRecordatorios = false`: se activa solo al registrar un consentimiento con evidencia, en la rama de notificaciones.
 
+## Seguridad
+
+- **Token de acceso**: JWT firmado con HS256, dura 15 minutos. Claims: `sub` (usuario), `consultorio`, `rol`, `nombre` y `doctor` (si el usuario es un doctor con ficha). Se valida firma, vencimiento y emisor.
+- **Token de refresco**: valor aleatorio de 256 bits, dura 7 días y es **de un solo uso**: cada `/auth/refresh` lo revoca y entrega otro. En la base se guarda solo su hash SHA-256 (`tokens_refresco`). Si alguien presenta un token ya usado, se considera robado y **se cierran todas las sesiones del usuario** (rotación con detección de reutilización, RFC 9700).
+- **Bloqueo de cuenta**: 5 contraseñas incorrectas seguidas bloquean la cuenta 15 minutos (`423 CUENTA_BLOQUEADA`) y cierran sus sesiones. Un correo inexistente responde igual que una contraseña incorrecta, y tarda lo mismo (se compara contra un hash de relleno), para no revelar qué correos existen.
+- **Sin estado y sin CSRF**: no hay sesión en el servidor; el token va en la cabecera `Authorization`, no en una cookie.
+- **Auditoría (Ley 29733)**: la tabla `auditoria` registra inicios de sesión (exitosos y fallidos), cierres, y quién creó, vio, modificó o eliminó pacientes y citas, con IP y navegador. Los cambios de estado guardan el antes y el después. `creado_por` y `actualizado_por` se llenan solos con el usuario del token.
+- **Secreto en producción**: el perfil `prod` no arranca sin la variable `JWT_SECRETO`.
+
+### Permisos por rol
+
+| Acción | ADMIN | RECEPCION | DOCTOR |
+|---|:-:|:-:|:-:|
+| Ver pacientes, doctores y servicios | ✅ | ✅ | ✅ |
+| Registrar y editar pacientes | ✅ | ✅ | ❌ |
+| Eliminar pacientes | ✅ | ❌ | ❌ |
+| Ver citas | ✅ todas | ✅ todas | ✅ solo las suyas |
+| Agendar, editar, reprogramar, confirmar, cancelar, llegada, no asistió | ✅ | ✅ | ❌ |
+| Marcar como atendida | ✅ | ❌ | ✅ solo las suyas |
+| Anular (registro erróneo) | ✅ | ❌ | ❌ |
+
 ## Endpoints (v1)
 
-Todos bajo `/api/v1` y con la cabecera `X-Consultorio-Id`.
+Todos bajo `/api/v1`. Salvo los de `/auth` marcados como públicos, requieren `Authorization: Bearer <tokenAcceso>`.
 
 | Método | Ruta | Descripción |
 |---|---|---|
+| POST | `/auth/login` | Público. Devuelve `tokenAcceso`, `tokenRefresco` y el usuario |
+| POST | `/auth/refresh` | Público. Cambia un token de refresco por un par nuevo |
+| POST | `/auth/logout` | Público. Revoca el token de refresco |
+| GET | `/auth/me` | Usuario de la sesión |
 | GET | `/pacientes?q=&page=&size=&sort=` | Buscar por nombre, apellido, documento o teléfono |
 | GET | `/pacientes/{id}` | Ver un paciente |
 | POST | `/pacientes` | Registrar (o restaurar si estaba eliminado) |
@@ -169,8 +210,13 @@ Todos bajo `/api/v1` y con la cabecera `X-Consultorio-Id`.
 |---|---|---|
 | `VALIDACION` | 400 | Datos inválidos (incluye `errores` con `campo` y `mensaje`) |
 | `SOLICITUD_MAL_FORMADA` | 400 | JSON inválido, fecha mal escrita, valor fuera de la lista |
-| `CONSULTORIO_REQUERIDO` / `CONSULTORIO_INVALIDO` | 400 | Falta la cabecera o el consultorio no existe |
 | `RANGO_INVALIDO` | 400 | Fin antes del inicio, más de 8 h o rango de búsqueda mayor a 93 días |
+| `NO_AUTENTICADO` | 401 | Falta el token, está vencido o su firma no es válida |
+| `CREDENCIALES_INVALIDAS` | 401 | Correo o contraseña incorrectos |
+| `TOKEN_INVALIDO` / `TOKEN_VENCIDO` | 401 | Token de refresco desconocido o vencido |
+| `TOKEN_REUTILIZADO` | 401 | Token de refresco ya usado: se cerraron todas las sesiones |
+| `ACCESO_DENEGADO` | 403 | El rol no permite la operación |
+| `CUENTA_BLOQUEADA` | 423 | 5 intentos fallidos: cuenta bloqueada 15 minutos |
 | `RECURSO_NO_ENCONTRADO` | 404 | No existe o es de otro consultorio |
 | `PACIENTE_DUPLICADO` | 409 | Documento ya registrado en el consultorio |
 | `PACIENTE_CON_CITAS_FUTURAS` | 409 | Se intenta eliminar un paciente con citas pendientes |

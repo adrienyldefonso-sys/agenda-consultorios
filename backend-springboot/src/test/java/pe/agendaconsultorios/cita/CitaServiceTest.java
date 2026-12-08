@@ -35,6 +35,9 @@ import pe.agendaconsultorios.paciente.Paciente;
 import pe.agendaconsultorios.paciente.PacienteRepository;
 import pe.agendaconsultorios.servicio.Servicio;
 import pe.agendaconsultorios.servicio.ServicioRepository;
+import pe.agendaconsultorios.auditoria.AuditoriaService;
+import pe.agendaconsultorios.seguridad.Rol;
+import pe.agendaconsultorios.seguridad.UsuarioActual;
 
 @ExtendWith(MockitoExtension.class)
 class CitaServiceTest {
@@ -49,6 +52,7 @@ class CitaServiceTest {
     @Mock private DoctorRepository doctores;
     @Mock private ServicioRepository servicios;
     @Mock private DisponibilidadService disponibilidad;
+    @Mock private AuditoriaService auditoria;
     @Spy private CitaMapper mapper = Mappers.getMapper(CitaMapper.class);
 
     private CitaService service;
@@ -58,7 +62,8 @@ class CitaServiceTest {
     void preparar() {
         ConsultorioActual consultorio = () -> CONSULTORIO;
         Clock reloj = Clock.fixed(AHORA.atZone(LIMA).toInstant(), LIMA);
-        service = new CitaService(citas, pacientes, doctores, servicios, disponibilidad, mapper, consultorio, reloj);
+        service = new CitaService(citas, pacientes, doctores, servicios, disponibilidad, mapper, consultorio,
+                recepcion(), auditoria, reloj);
 
         doctor = new Doctor();
         doctor.setId(1L);
@@ -170,6 +175,26 @@ class CitaServiceTest {
         assertThatThrownBy(() -> service.crear(solicitud(null, AHORA.plusHours(1), null, false)))
                 .isInstanceOf(ReglaNegocioException.class)
                 .extracting("codigo").isEqualTo(CodigosError.DOCTOR_INACTIVO);
+    }
+
+    /** Sesión de recepción: ve la agenda de todos los doctores. */
+    private static UsuarioActual recepcion() {
+        return new UsuarioActual() {
+            @Override
+            public Optional<Long> idUsuario() {
+                return Optional.of(2L);
+            }
+
+            @Override
+            public Rol rol() {
+                return Rol.RECEPCION;
+            }
+
+            @Override
+            public Optional<Long> doctorId() {
+                return Optional.empty();
+            }
+        };
     }
 
     private static CitaCrearRequest solicitud(Long servicioId, LocalDateTime inicio, LocalDateTime fin, boolean forzar) {

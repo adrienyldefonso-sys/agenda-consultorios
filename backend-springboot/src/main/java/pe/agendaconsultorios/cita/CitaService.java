@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -12,6 +13,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import pe.agendaconsultorios.auditoria.AccionAuditoria;
+import pe.agendaconsultorios.auditoria.AuditoriaService;
 import pe.agendaconsultorios.cita.dto.CitaActualizarRequest;
 import pe.agendaconsultorios.cita.dto.CitaCancelarRequest;
 import pe.agendaconsultorios.cita.dto.CitaConfirmarRequest;
@@ -29,6 +32,7 @@ import pe.agendaconsultorios.doctor.Doctor;
 import pe.agendaconsultorios.doctor.DoctorRepository;
 import pe.agendaconsultorios.paciente.Paciente;
 import pe.agendaconsultorios.paciente.PacienteRepository;
+import pe.agendaconsultorios.seguridad.UsuarioActual;
 import pe.agendaconsultorios.servicio.Servicio;
 import pe.agendaconsultorios.servicio.ServicioRepository;
 
@@ -50,11 +54,14 @@ public class CitaService {
     private final DisponibilidadService disponibilidad;
     private final CitaMapper mapper;
     private final ConsultorioActual consultorioActual;
+    private final UsuarioActual usuarioActual;
+    private final AuditoriaService auditoria;
     private final Clock reloj;
 
     public CitaService(CitaRepository citas, PacienteRepository pacientes, DoctorRepository doctores,
             ServicioRepository servicios, DisponibilidadService disponibilidad, CitaMapper mapper,
-            ConsultorioActual consultorioActual, Clock reloj) {
+            ConsultorioActual consultorioActual, UsuarioActual usuarioActual, AuditoriaService auditoria,
+            Clock reloj) {
         this.citas = citas;
         this.pacientes = pacientes;
         this.doctores = doctores;
@@ -62,6 +69,8 @@ public class CitaService {
         this.disponibilidad = disponibilidad;
         this.mapper = mapper;
         this.consultorioActual = consultorioActual;
+        this.usuarioActual = usuarioActual;
+        this.auditoria = auditoria;
         this.reloj = reloj;
     }
 
@@ -85,7 +94,8 @@ public class CitaService {
                 CitaEspecificaciones.delConsultorio(consultorioActual.id()),
                 CitaEspecificaciones.desde(filtro.desde()),
                 CitaEspecificaciones.hasta(filtro.hasta()),
-                CitaEspecificaciones.delDoctor(filtro.doctorId()),
+                // Un doctor solo ve su agenda, aunque pida la de otro
+                CitaEspecificaciones.delDoctor(doctorRestringido().orElse(filtro.doctorId())),
                 CitaEspecificaciones.delPaciente(filtro.pacienteId()),
                 CitaEspecificaciones.conEstados(filtro.estados()));
         return PaginaResponse.de(citas.findAll(especificacion, pageable), mapper::aResponse);
@@ -122,7 +132,9 @@ public class CitaService {
         if (request.origen() != null) {
             cita.setOrigen(request.origen());
         }
-        return mapper.aResponse(citas.saveAndFlush(cita));
+        Cita guardada = citas.saveAndFlush(cita);
+        auditoria.registrar(consultorioId, AccionAuditoria.CREAR, "citas", guardada.getId());
+        return mapper.aResponse(guardada);
     }
 
     public CitaResponse actualizar(Long id, CitaActualizarRequest request) {
@@ -138,13 +150,20 @@ public class CitaService {
         LocalDateTime fin = calcularFin(request.inicio(), request.fin(), servicio, doctor);
         validarHorario(consultorioId, doctor, request.inicio(), fin, cita.getId(), request.forzar());
 
+        Map<String, Map<String, Object>> cambios = new java.util.LinkedHashMap<>();
+        anotarCambio(cambios, "doctorId", cita.getDoctor().getId(), doctor.getId());
+        anotarCambio(cambios, "inicio", cita.getInicio(), request.inicio());
+        anotarCambio(cambios, "fin", cita.getFin(), fin);
+
         cita.setDoctor(doctor);
         cita.setServicio(servicio);
         cita.setInicio(request.inicio());
         cita.setFin(fin);
         cita.setMotivo(request.motivo());
         cita.setNotas(request.notas());
-        return mapper.aResponse(citas.saveAndFlush(cita));
+        Cita guardada = citas.saveAndFlush(cita);
+        auditoria.registrar(consultorioId, AccionAuditoria.ACTUALIZAR, "citas", guardada.getId(), cambios);
+        return mapper.aResponse(guardada);
     }
 
     /**
@@ -165,8 +184,11 @@ public class CitaService {
         CanceladaPor solicitadaPor = request.solicitadaPor() != null ? request.solicitadaPor() : CanceladaPor.PACIENTE;
         String motivo = request.motivo() != null ? request.motivo() : "Reprogramada";
         LocalDateTime ahora = ahora();
+        EstadoCita estadoAnterior = original.getEstado();
         original.cancelar(solicitadaPor, motivo, ahora);
         citas.saveAndFlush(original);
+        auditoria.registrar(consultorioId, AccionAuditoria.ACTUALIZAR, "citas", original.getId(),
+                Map.of("estado", cambio(estadoAnterior, EstadoCita.CANCELADA)));
 
         validarHorario(consultorioId, doctor, request.inicio(), fin, null, request.forzar());
 
@@ -181,7 +203,9 @@ public class CitaService {
         nueva.setNotas(original.getNotas());
         nueva.setOrigen(original.getOrigen());
         nueva.setCitaAnteriorId(original.getId());
-        return mapper.aResponse(citas.saveAndFlush(nueva));
+        Cita guardada = citas.saveAndFlush(nueva);
+        auditoria.registrar(consultorioId, AccionAuditoria.CREAR, "citas", guardada.getId());
+        return mapper.aResponse(guardada);
     }
 
     // ------------------------------------------------------------------
@@ -190,26 +214,30 @@ public class CitaService {
 
     public CitaResponse confirmar(Long id, CitaConfirmarRequest request) {
         Cita cita = buscar(id);
+        EstadoCita antes = cita.getEstado();
         cita.confirmar(request.via(), ahora());
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     public CitaResponse registrarLlegada(Long id) {
         Cita cita = buscar(id);
+        EstadoCita antes = cita.getEstado();
         cita.registrarLlegada(ahora());
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     public CitaResponse marcarAtendida(Long id) {
         Cita cita = buscar(id);
+        EstadoCita antes = cita.getEstado();
         cita.marcarAtendida();
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     public CitaResponse cancelar(Long id, CitaCancelarRequest request) {
         Cita cita = buscar(id);
+        EstadoCita antes = cita.getEstado();
         cita.cancelar(request.canceladaPor(), request.motivo(), ahora());
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     public CitaResponse marcarNoAsistio(Long id) {
@@ -218,26 +246,64 @@ public class CitaService {
             throw ReglaNegocioException.conflicto(CodigosError.TRANSICION_INVALIDA,
                     "No se puede marcar inasistencia antes de la hora de la cita.");
         }
+        EstadoCita antes = cita.getEstado();
         cita.marcarNoAsistio();
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     /** Equivalente al borrado de una cita: queda en la base pero no cuenta en listas ni reportes. */
     public CitaResponse marcarRegistroErroneo(Long id) {
         Cita cita = buscar(id);
+        EstadoCita antes = cita.getEstado();
         cita.marcarRegistroErroneo();
-        return guardar(cita);
+        return guardar(cita, antes);
     }
 
     // ------------------------------------------------------------------
 
+    /**
+     * Busca la cita en el consultorio de la sesión. A un doctor, la cita de otro doctor
+     * le responde 404, igual que si no existiera.
+     */
     private Cita buscar(Long id) {
+        Optional<Long> soloDoctor = doctorRestringido();
         return citas.findByIdAndConsultorioId(id, consultorioActual.id())
+                .filter(cita -> soloDoctor.isEmpty() || soloDoctor.get().equals(cita.getDoctor().getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("la cita", id));
     }
 
-    private CitaResponse guardar(Cita cita) {
-        return mapper.aResponse(citas.saveAndFlush(cita));
+    /**
+     * Si el usuario es DOCTOR, el id de su ficha de doctor. Un usuario DOCTOR sin ficha
+     * asociada no puede ver ninguna agenda.
+     */
+    private Optional<Long> doctorRestringido() {
+        if (!usuarioActual.esDoctor()) {
+            return Optional.empty();
+        }
+        return Optional.of(usuarioActual.doctorId().orElseThrow(() -> new ReglaNegocioException(
+                HttpStatus.FORBIDDEN, CodigosError.ACCESO_DENEGADO,
+                "Tu usuario no está asociado a ninguna ficha de doctor. Pide al administrador que lo vincule.")));
+    }
+
+    private CitaResponse guardar(Cita cita, EstadoCita estadoAnterior) {
+        Cita guardada = citas.saveAndFlush(cita);
+        auditoria.registrar(guardada.getConsultorioId(), AccionAuditoria.ACTUALIZAR, "citas", guardada.getId(),
+                Map.of("estado", cambio(estadoAnterior, guardada.getEstado())));
+        return mapper.aResponse(guardada);
+    }
+
+    private static Map<String, Object> cambio(Object antes, Object despues) {
+        Map<String, Object> cambio = new java.util.LinkedHashMap<>();
+        cambio.put("antes", antes);
+        cambio.put("despues", despues);
+        return cambio;
+    }
+
+    private static void anotarCambio(Map<String, Map<String, Object>> cambios, String campo, Object antes,
+            Object despues) {
+        if (!java.util.Objects.equals(antes, despues)) {
+            cambios.put(campo, cambio(antes, despues));
+        }
     }
 
     private Doctor doctorActivo(Long doctorId, Long consultorioId) {

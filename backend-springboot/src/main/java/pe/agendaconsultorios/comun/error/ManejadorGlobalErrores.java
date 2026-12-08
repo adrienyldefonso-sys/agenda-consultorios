@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -69,6 +70,16 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
         return crear(HttpStatus.BAD_REQUEST, "Solicitud inválida",
                 "No se puede ordenar por '%s'.".formatted(ex.getPropertyName()),
                 CodigosError.SOLICITUD_MAL_FORMADA, request);
+    }
+
+    /**
+     * 403 que lanza @PreAuthorize dentro del controlador. Sin este manejador caería en el
+     * de Exception y respondería 500.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail accesoDenegado(AccessDeniedException ex, WebRequest request) {
+        return crear(HttpStatus.FORBIDDEN, "Acceso denegado", "Tu rol no tiene permiso para esta operación.",
+                CodigosError.ACCESO_DENEGADO, request);
     }
 
     // ------------------------------------------------------------------
@@ -220,6 +231,9 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
             case CONFLICT -> "Conflicto";
             case UNPROCESSABLE_CONTENT -> "Regla de negocio no cumplida";
             case NOT_FOUND -> "Recurso no encontrado";
+            case UNAUTHORIZED -> "No autenticado";
+            case FORBIDDEN -> "Acceso denegado";
+            case LOCKED -> "Cuenta bloqueada";
             default -> estado.getReasonPhrase();
         };
     }

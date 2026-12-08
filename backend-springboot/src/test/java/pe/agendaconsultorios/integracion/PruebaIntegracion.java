@@ -11,14 +11,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.HttpHeaders;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
+
+import pe.agendaconsultorios.doctor.Doctor;
+import pe.agendaconsultorios.doctor.DoctorRepository;
+import pe.agendaconsultorios.seguridad.TokenService;
+import pe.agendaconsultorios.seguridad.Usuario;
+import pe.agendaconsultorios.seguridad.UsuarioRepository;
 
 /**
  * Base de las pruebas de integración: levanta un MySQL 8.0 real en Docker (Testcontainers),
  * Flyway aplica V1 y V2 desde database-mysql/migraciones e Hibernate valida el esquema.
  *
  * <p>Si Docker no está disponible, estas pruebas se omiten (no fallan).
+ *
+ * <p>Usuarios de datos-prueba.sql (contraseña Demo1234!): 1 = ADMIN del consultorio 1,
+ * 2 = RECEPCION del 1, 3 = DOCTOR del 1 (ficha de doctor 1), 4 = ADMIN del consultorio 2.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -45,6 +55,28 @@ abstract class PruebaIntegracion {
 
     @Autowired
     protected JdbcTemplate jdbc;
+
+    @Autowired
+    private TokenService tokenService;
+
+    @Autowired
+    private UsuarioRepository usuarios;
+
+    @Autowired
+    private DoctorRepository doctores;
+
+    protected static final String AUTORIZACION = HttpHeaders.AUTHORIZATION;
+    protected static final long ADMIN_UNO = 1;
+    protected static final long RECEPCION_UNO = 2;
+    protected static final long DOCTORA_UNO = 3;
+    protected static final long ADMIN_DOS = 4;
+
+    /** Cabecera Authorization con un JWT válido del usuario indicado (sin pasar por el login). */
+    protected String bearer(long usuarioId) {
+        Usuario usuario = usuarios.findById(usuarioId).orElseThrow();
+        Long doctorId = doctores.findByUsuarioIdAndEliminadoEnIsNull(usuarioId).map(Doctor::getId).orElse(null);
+        return "Bearer " + tokenService.emitirAcceso(usuario, doctorId);
+    }
 
     /** Primer día desde dentro de 30 días que no es feriado nacional. */
     protected LocalDate diaLaborable() {
