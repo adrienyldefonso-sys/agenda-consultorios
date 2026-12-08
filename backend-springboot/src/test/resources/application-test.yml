@@ -1,0 +1,10 @@
+# Perfil de pruebas de integración: la conexión la pone Testcontainers (@ServiceConnection)
+# y la base nace vacía, así que Flyway aplica V1 y V2 completas.
+spring:
+  flyway:
+    baseline-on-migrate: false
+
+logging:
+  level:
+    pe.agendaconsultorios: INFO
+    org.testcontainers: WARN

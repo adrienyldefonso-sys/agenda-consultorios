@@ -10,7 +10,7 @@ Proyecto creado por **Becker** y **Sheila**, pensado para venderse a consultorio
 
 | Componente | Tecnología |
 |---|---|
-| Backend | Spring Boot (Java 21, Maven), Spring Security + JWT |
+| Backend | Spring Boot 4.2 (Java 21, Maven), Spring Data JPA, Flyway, MapStruct, OpenAPI; Spring Security + JWT |
 | Recordatorios | Tarea programada `@Scheduled` cada 15 minutos que busca las citas de las próximas 24 horas |
 | Notificaciones | WhatsApp Cloud API de Meta (modo prueba, gratis), correo por Gmail SMTP y Telegram como respaldo |
 | Frontend | React + Vite + Tailwind CSS + FullCalendar |
@@ -36,7 +36,7 @@ agenda-consultorios/
 └── README.md              Este archivo (incluye la bitácora de avances)
 ```
 
-Cada carpeta tiene su propio `README.md` que explica qué va dentro.
+Cada carpeta tiene su propio `README.md` que explica qué va dentro. El roadmap por ramas y las convenciones de Git están en [`docs/PLANIFICACION.md`](docs/PLANIFICACION.md).
 
 ---
 
@@ -45,6 +45,7 @@ Cada carpeta tiene su propio `README.md` que explica qué va dentro.
 - `main` siempre tiene la versión estable.
 - Cada sección se trabaja en su propia rama, por ejemplo `feature/backend-base`, `feature/frontend-calendario` o `feature/notificaciones-whatsapp`.
 - Al terminar una sección se abre un Pull Request hacia `main` y se anota el avance en la bitácora.
+- Convenciones completas de ramas, commits (Conventional Commits) y Pull Requests en [`docs/PLANIFICACION.md`](docs/PLANIFICACION.md#convenciones).
 
 ---
 
@@ -54,6 +55,11 @@ Cada paso del proyecto se registra aquí, del más reciente al más antiguo.
 
 | Fecha | Paso | Detalle |
 |---|---|---|
+<<<<<<< Updated upstream
+=======
+| 2026-12-07 | 5. Backend base | Rama `feature/backend-base`: guía de planificación con el roadmap por ramas y convenciones en `docs/PLANIFICACION.md`, y API REST en Spring Boot 4.2 con Java 21 organizada por funcionalidades. Entidades JPA validadas contra el esquema V2 (`ddl-auto=validate`), Flyway leyendo `database-mysql/migraciones`, DTOs `record` con MapStruct, validación de celular peruano y DNI, errores Problem Details (RFC 9457) en español, CRUD de pacientes con borrado lógico, restauración y bloqueo optimista, citas con estados HL7 FHIR, reprogramación, control de cruces (servicio + trigger) y disponibilidad con sobrecupo, multi-consultorio por cabecera `X-Consultorio-Id` (temporal hasta JWT), Swagger UI, perfiles dev/prod y 63 pruebas (19 de integración con MySQL real en Testcontainers). |
+| 2026-12-07 | 4. Modelo de datos profesional | Rama `feature/database-profesional`: investigación documentada en `docs/investigacion-base-de-datos.md` (HL7 FHIR R5, Ley 29733 y su reglamento, opt-in de WhatsApp, multi-consultorio, zona horaria) y migración `V2__modelo_profesional.sql` con estados de cita FHIR, horarios, bloqueos y feriados, trigger contra cruces de citas probado con concurrencia, consentimientos con historial, auditoría, tokens de refresco y estados del webhook de WhatsApp. Probado en MySQL 8.0 y MariaDB 10.11. |
+>>>>>>> Stashed changes
 | 2026-12-07 | 3. Diseño de la base de datos | Rama `feature/database-schema`: migración `V1__esquema_inicial.sql` con las tablas consultorios, usuarios, doctores, pacientes, citas y recordatorios (índices para el scheduler de 24 h y teléfonos en formato +51), datos demo, `docker-compose.yml` con MySQL 8 que carga ambos scripts, y diagrama ER en Mermaid en `database-mysql/README.md`. |
 | 2026-12-07 | 2. Primer commit en GitHub | Se subió la estructura base a la rama `main` y se definió el flujo de trabajo por ramas. |
 | 2026-12-07 | 1. Estructura base del monorepo | Se crearon las carpetas `backend-springboot`, `frontend-react`, `database-mysql` (con `migraciones` y `semillas`), `docker` y `docs`, cada una con su README, y este README raíz con el stack, la estructura y la bitácora. Todavía no hay código de aplicación. |

@@ -1,0 +1,29 @@
+# Perfil de producción: todo sale de variables de entorno, sin valores por defecto inseguros.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  flyway:
+    # En producción la base debe nacer con Flyway; no se asume una base de docker-compose
+    baseline-on-migrate: false
+
+server:
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+logging:
+  level:
+    root: INFO
+    pe.agendaconsultorios: INFO
+
+management:
+  endpoint:
+    health:
+      show-details: never
