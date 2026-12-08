@@ -1,0 +1,18 @@
+# Perfil de desarrollo: base de datos del docker-compose y SQL visible en consola.
+spring:
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    pe.agendaconsultorios: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
+
+management:
+  endpoint:
+    health:
+      show-details: always

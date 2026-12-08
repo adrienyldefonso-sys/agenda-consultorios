@@ -1,0 +1,4 @@
+# Scripts de shell siempre con LF (para que mvnw funcione en Linux y en CI aunque se clone en Windows)
+mvnw text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf

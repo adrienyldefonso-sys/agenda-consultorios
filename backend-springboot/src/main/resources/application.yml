@@ -1,0 +1,77 @@
+# Configuración común a todos los perfiles.
+# Perfil por defecto: dev. En producción se arranca con SPRING_PROFILES_ACTIVE=prod.
+spring:
+  application:
+    name: agenda-backend
+  profiles:
+    default: dev
+
+  datasource:
+    # connectionTimeZone: las columnas DATETIME guardan la hora local de Lima
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:agenda_consultorios}?connectionTimeZone=America/Lima&characterEncoding=UTF-8
+    username: ${DB_USER:agenda}
+    password: ${DB_PASSWORD:agenda_local_123}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Hibernate solo comprueba que las entidades coinciden con el esquema.
+      # El esquema lo crea y modifica Flyway, nunca Hibernate.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        type:
+          # LocalDateTime viaja tal cual (setObject) y el driver no lo convierte de zona:
+          # lo que se guarda es la hora de Lima aunque el servidor esté en UTC.
+          java_time_use_direct_jdbc: true
+
+  flyway:
+    # Migraciones copiadas desde ../database-mysql/migraciones (ver pom.xml)
+    locations: classpath:db/migration
+    # Una base creada con docker-compose ya tiene V1 y V2 pero no la tabla
+    # flyway_schema_history: se marca como versión 2 y solo corre lo nuevo.
+    # Una base vacía corre V1 y V2 normalmente.
+    baseline-on-migrate: true
+    baseline-version: 2
+    baseline-description: Esquema creado por docker-compose
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+  web:
+    locale: es_PE
+    locale-resolver: fixed
+
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-stacktrace: never
+
+agenda:
+  zona-horaria: America/Lima
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
