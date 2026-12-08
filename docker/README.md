@@ -14,8 +14,11 @@ docker compose ps          # espera a que diga "healthy"
 
 Al arrancar por primera vez, MySQL ejecuta en orden:
 
-1. `database-mysql/migraciones/V1__esquema_inicial.sql` (crea las tablas)
-2. `database-mysql/semillas/datos_demo.sql` (carga los datos de prueba)
+1. `database-mysql/migraciones/V1__esquema_inicial.sql` (crea las tablas base)
+2. `database-mysql/migraciones/V2__modelo_profesional.sql` (modelo profesional: disponibilidad, consentimientos, auditoría, trigger contra cruces)
+3. `database-mysql/semillas/datos_demo.sql` (carga los datos de prueba)
+
+> Si ya levantaste la base con la versión anterior, los scripts nuevos no se ejecutan solos. Haz `docker compose down -v` y luego `docker compose up -d`.
 
 ## Conectarse
 
