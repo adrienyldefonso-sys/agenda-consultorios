@@ -1,5 +1,7 @@
 -- Datos de prueba para las pruebas de integración. Se recargan antes de cada prueba.
 -- Dos consultorios para comprobar el aislamiento multi-consultorio.
+-- ShedLock recuerda qué candados ya creó: se liberan en vez de borrarlos (usa la hora UTC de la base)
+UPDATE shedlock SET lock_until = UTC_TIMESTAMP(3) - INTERVAL 1 SECOND;
 DELETE FROM auditoria;
 DELETE FROM tokens_refresco;
 DELETE FROM recordatorios;

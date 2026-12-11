@@ -16,9 +16,10 @@ API REST de la Agenda para Consultorios: pacientes, doctores, servicios y citas,
 | DTOs y mapeo | `record` de Java y MapStruct |
 | Validación | Bean Validation con validadores propios (celular peruano, DNI/CE/pasaporte) |
 | Seguridad | Spring Security 7 como servidor de recursos OAuth 2.0: JWT HS256 (Nimbus), BCrypt, `@PreAuthorize` por rol |
+| Recordatorios | `@Scheduled` con ShedLock, `RestClient` para WhatsApp Cloud API y Telegram Bot API, Spring Mail (SMTP) |
 | Errores | Problem Details (RFC 9457) en español con código estable |
 | Documentación | OpenAPI 3.1 y Swagger UI (springdoc) |
-| Pruebas | JUnit 5, Mockito, MockMvc y Testcontainers con MySQL real |
+| Pruebas | JUnit 5, Mockito, MockMvc, Testcontainers con MySQL real y WireMock para las APIs externas |
 
 > Se usa Spring Boot 4 y no 3 porque la rama 3.5 dejó de recibir parches gratuitos en junio de 2026.
 
@@ -67,7 +68,7 @@ Invoke-RestMethod -Uri http://localhost:8080/api/v1/citas -Headers @{ Authorizat
 .\mvnw.cmd verify
 ```
 
-Hay 78 pruebas. Las de integración (`*IntegracionTest`, 32 en total) levantan un MySQL 8 temporal con Testcontainers, aplican V1 y V2 con Flyway, validan el esquema y prueban login, roles y aislamiento entre consultorios; **si Docker no está encendido se omiten** en lugar de fallar (revisa que diga `Skipped: 0`).
+Hay 105 pruebas. Las de integración (`*IntegracionTest`, 51 en total) levantan un MySQL 8 temporal con Testcontainers, aplican todas las migraciones con Flyway, validan el esquema y prueban login, roles, aislamiento entre consultorios, recordatorios y el webhook de WhatsApp. Las APIs de WhatsApp y Telegram se simulan con WireMock, así que no se envía ningún mensaje real; **si Docker no está encendido se omiten** en lugar de fallar (revisa que diga `Skipped: 0`).
 
 ## Perfiles
 
@@ -89,6 +90,16 @@ Variables de entorno:
 | `JWT_SECRETO` | clave de desarrollo | **Obligatoria en prod**: clave HMAC de 32 bytes o más (por ejemplo, 64 caracteres aleatorios) |
 | `CORS_ORIGENES` | `http://localhost:5173` | Orígenes del frontend, separados por coma |
 | `SWAGGER_ENABLED` | `false` en prod | Publicar la documentación |
+| `NOTIFICACIONES_ACTIVAS` | `true` | Encender o apagar el scheduler de recordatorios |
+| `WHATSAPP_HABILITADO` | `false` | Activar el canal WhatsApp |
+| `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN` | — | Id del número emisor y token de acceso de Meta |
+| `WHATSAPP_PLANTILLA`, `WHATSAPP_IDIOMA` | `recordatorio_cita`, `es` | Plantilla aprobada y su idioma |
+| `WHATSAPP_VERSION_API` | `v24.0` | Versión de la Graph API |
+| `WHATSAPP_TOKEN_VERIFICACION` | — | Texto que se escribe en Meta al registrar el webhook |
+| `WHATSAPP_SECRETO_APP` | — | App Secret de Meta, para validar la firma del webhook |
+| `CORREO_HABILITADO`, `CORREO_REMITENTE` | `false`, — | Canal correo y su remitente |
+| `SMTP_HOST`, `SMTP_PUERTO`, `SMTP_USUARIO`, `SMTP_PASSWORD` | `smtp.gmail.com`, `587`, —, — | Servidor de correo (con Gmail, contraseña de aplicación) |
+| `TELEGRAM_HABILITADO`, `TELEGRAM_TOKEN` | `false`, — | Canal Telegram y el token del bot de @BotFather |
 
 ## Arquitectura
 
@@ -111,7 +122,11 @@ src/main/java/pe/agendaconsultorios/
 ├── servicio/          Catálogo de servicios
 ├── disponibilidad/    Feriados, bloqueos y DisponibilidadService
 ├── paciente/          CRUD de pacientes
-└── cita/              Agenda y ciclo de vida de la cita
+├── consentimiento/    Consentimientos con evidencia (Ley 29733)
+├── cita/              Agenda y ciclo de vida de la cita
+└── notificacion/      Scheduler de recordatorios, reintentos y respaldo
+    ├── canal/         WhatsApp Cloud API, correo SMTP, Telegram Bot API
+    └── webhook/       Estados de entrega y botones Confirmar / Cancelar
 ```
 
 ```mermaid
@@ -122,7 +137,11 @@ flowchart LR
     Service --> Repository
     Service --> Disponibilidad[DisponibilidadService]
     Repository -->|JPA| MySQL[(MySQL 8)]
-    Flyway -->|V1, V2| MySQL
+    Flyway -->|V1, V2, V3| MySQL
+    Programador[Scheduler + ShedLock] --> Recordatorios[RecordatorioService]
+    Recordatorios -->|plantilla| Meta[WhatsApp Cloud API]
+    Meta -->|webhook firmado| Webhook[WhatsAppWebhookController]
+    Webhook -->|confirmar / cancelar| Repository
     Service -.->|ReglaNegocioException| Manejador[ManejadorGlobalErrores]
     Manejador -.->|ProblemDetail| Cliente
 ```
@@ -139,7 +158,44 @@ flowchart LR
 - **Borrado lógico de pacientes** con `eliminado_en`, filtrado en cada consulta. No se permite si el paciente tiene citas pendientes. Si se registra de nuevo a alguien eliminado (mismo documento), se restaura en vez de duplicarlo.
 - **Bloqueo optimista** con `@Version`: al editar se envía la `version` leída; si otro usuario guardó antes, responde `409 CONFLICTO_DE_VERSION`.
 - **Hora de Lima sin conversiones.** Las columnas `DATETIME` guardan hora local de Lima. La aplicación usa un `Clock` de `America/Lima` y `hibernate.type.java_time_use_direct_jdbc=true`, así un `LocalDateTime` llega a la base tal cual aunque el servidor esté en UTC (se comprobó que sin esa opción se desfasaba 5 horas).
-- **Consentimiento (Ley 29733).** Un paciente nuevo nace con `aceptaRecordatorios = false`: se activa solo al registrar un consentimiento con evidencia, en la rama de notificaciones.
+- **Consentimiento (Ley 29733).** Un paciente nuevo nace con `aceptaRecordatorios = false`: se activa solo al registrar un consentimiento con evidencia (ver [Recordatorios](#recordatorios)).
+
+## Recordatorios
+
+Cada 15 minutos una tarea programada (`ProgramadorRecordatorios`) hace dos cosas:
+
+1. **Programa** el recordatorio de las citas `PENDIENTE` o `CONFIRMADA` que empiezan en las próximas 24 horas. Usa el canal preferido del paciente si cumple tres condiciones: el canal está configurado, el paciente tiene ese dato de contacto y tiene vigente el consentimiento para ese canal. Si no, prueba con WhatsApp, correo y Telegram en ese orden. La clave única `(cita, tipo, canal)` impide duplicados.
+2. **Envía** los pendientes y los reintentos que ya tocan, cada uno en su propia transacción. Si un envío falla, se reintenta con espera creciente (5, 10 y 20 minutos). Al tercer fallo, el recordatorio pasa al siguiente canal permitido en la misma vuelta. Antes de enviar se vuelve a comprobar que la cita siga activa y que el consentimiento no se haya retirado; si no, el recordatorio queda `CANCELADO`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDIENTE
+    PENDIENTE --> ENVIADO: el proveedor lo acepta
+    PENDIENTE --> FALLIDO: error (reintento con espera creciente)
+    FALLIDO --> ENVIADO: reintento exitoso
+    FALLIDO --> [*]: 3 intentos, pasa al canal de respaldo
+    ENVIADO --> ENTREGADO: webhook delivered
+    ENTREGADO --> LEIDO: webhook read
+    ENVIADO --> FALLIDO: webhook failed
+    PENDIENTE --> CANCELADO: la cita se canceló o se retiró el consentimiento
+```
+
+- **Una sola instancia a la vez.** ShedLock guarda un candado en la tabla `shedlock` (migración V3). Si el backend corre en dos servidores, solo uno ejecuta cada vuelta.
+- **Webhook de WhatsApp** (`/api/v1/webhooks/whatsapp`, público). El `GET` responde la verificación de Meta solo si el token coincide. Cada `POST` debe traer la firma `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo con el App Secret), que se compara en tiempo constante; sin firma válida responde `401`. Los estados `delivered`, `read` y `failed` actualizan el recordatorio sin retroceder aunque lleguen desordenados. El botón **Confirmar** pasa la cita a `CONFIRMADA` (vía WhatsApp) y **Cancelar** la cancela como cancelada por el paciente. Solo se acepta la respuesta si llega del mismo número al que se envió. Si Meta reenvía el mismo evento, no se aplica dos veces.
+- **Consentimientos.** `consentimientos` es de solo inserción: otorgar o revocar crea una fila nueva con medio, versión del texto, evidencia, IP y usuario, y el estado vigente es la fila más reciente. Para otorgar se exige evidencia, salvo por formulario web, donde queda la IP. Revocar siempre se permite. En la misma transacción se actualiza `pacientes.acepta_recordatorios`.
+
+### Configurar WhatsApp (modo prueba, gratis)
+
+1. En [Meta for Developers](https://developers.facebook.com/) crea una app de tipo **Empresa** y agrégale el producto **WhatsApp**. Meta da un número de prueba y permite registrar hasta 5 números destino.
+2. Copia el **Phone number ID** en `WHATSAPP_PHONE_NUMBER_ID` y crea un **token permanente** con un usuario del sistema en el Business Manager (el token temporal dura 24 horas) para `WHATSAPP_TOKEN`.
+3. En **Plantillas de mensajes** crea `recordatorio_cita` (categoría *Utilidad*, idioma español) con este cuerpo y dos botones de respuesta rápida, **Confirmar** y **Cancelar**:
+
+   ```
+   Hola {{1}}, te recordamos tu cita con {{2}} el {{3}} a las {{4}} en {{5}}.
+   ```
+
+4. En **Configuración → Webhook** registra `https://<tu-dominio>/api/v1/webhooks/whatsapp` con el mismo texto de `WHATSAPP_TOKEN_VERIFICACION`, y suscribe el campo `messages`. Copia el **App Secret** (Configuración básica de la app) en `WHATSAPP_SECRETO_APP`.
+5. Arranca con `WHATSAPP_HABILITADO=true`. En local, el webhook necesita una URL pública (por ejemplo, un túnel como ngrok o Cloudflare Tunnel).
 
 ## Seguridad
 
@@ -161,10 +217,11 @@ flowchart LR
 | Agendar, editar, reprogramar, confirmar, cancelar, llegada, no asistió | ✅ | ✅ | ❌ |
 | Marcar como atendida | ✅ | ❌ | ✅ solo las suyas |
 | Anular (registro erróneo) | ✅ | ❌ | ❌ |
+| Ver y registrar consentimientos, ver recordatorios de una cita | ✅ | ✅ | ❌ |
 
 ## Endpoints (v1)
 
-Todos bajo `/api/v1`. Salvo los de `/auth` marcados como públicos, requieren `Authorization: Bearer <tokenAcceso>`.
+Todos bajo `/api/v1`. Salvo los marcados como públicos, requieren `Authorization: Bearer <tokenAcceso>`.
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -188,6 +245,11 @@ Todos bajo `/api/v1`. Salvo los de `/auth` marcados como públicos, requieren `A
 | POST | `/citas/{id}/cancelar` | → CANCELADA |
 | POST | `/citas/{id}/no-asistio` | → NO_ASISTIO (solo después de la hora de la cita) |
 | POST | `/citas/{id}/registro-erroneo` | Anular una cita creada por error |
+| GET | `/pacientes/{id}/consentimientos` | Consentimientos vigentes e historial |
+| POST | `/pacientes/{id}/consentimientos` | Otorgar o revocar un consentimiento |
+| GET | `/citas/{id}/recordatorios` | Canal, estado de entrega, intentos y respuesta del paciente |
+| GET | `/webhooks/whatsapp` | Público. Verificación del webhook por Meta |
+| POST | `/webhooks/whatsapp` | Público con firma. Estados de entrega y botones Confirmar / Cancelar |
 | GET | `/doctores` | Doctores activos |
 | GET | `/servicios` | Servicios activos |
 
@@ -212,6 +274,7 @@ Todos bajo `/api/v1`. Salvo los de `/auth` marcados como públicos, requieren `A
 | `SOLICITUD_MAL_FORMADA` | 400 | JSON inválido, fecha mal escrita, valor fuera de la lista |
 | `RANGO_INVALIDO` | 400 | Fin antes del inicio, más de 8 h o rango de búsqueda mayor a 93 días |
 | `NO_AUTENTICADO` | 401 | Falta el token, está vencido o su firma no es válida |
+| `FIRMA_INVALIDA` | 401 | Notificación al webhook de WhatsApp sin firma válida |
 | `CREDENCIALES_INVALIDAS` | 401 | Correo o contraseña incorrectos |
 | `TOKEN_INVALIDO` / `TOKEN_VENCIDO` | 401 | Token de refresco desconocido o vencido |
 | `TOKEN_REUTILIZADO` | 401 | Token de refresco ya usado: se cerraron todas las sesiones |
@@ -226,3 +289,5 @@ Todos bajo `/api/v1`. Salvo los de `/auth` marcados como públicos, requieren `A
 | `FECHA_EN_PASADO` | 422 | La cita empieza en el pasado |
 | `FUERA_DE_DISPONIBILIDAD` | 422 | Fuera de horario, feriado o bloqueo (incluye `motivos`) |
 | `DOCTOR_INACTIVO` / `SERVICIO_INACTIVO` | 422 | No se pueden usar para nuevas citas |
+| `EVIDENCIA_REQUERIDA` | 422 | Se otorga un consentimiento sin evidencia (salvo formulario web) |
+| `CANAL_SIN_DATOS` | 422 | Se acepta un canal sin el dato de contacto (correo o chat de Telegram) |

@@ -43,6 +43,8 @@ public class SeguridadConfig {
 
     private static final String[] RUTAS_PUBLICAS = {
             "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout",
+            // Lo llama Meta sin JWT; se protege con el token de verificación y la firma HMAC
+            "/api/v1/webhooks/whatsapp",
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/actuator/health", "/actuator/health/**", "/error"
     };

@@ -22,6 +22,9 @@ public final class CodigosError {
     public static final String SERVICIO_INACTIVO = "SERVICIO_INACTIVO";
     public static final String NO_AUTENTICADO = "NO_AUTENTICADO";
     public static final String ACCESO_DENEGADO = "ACCESO_DENEGADO";
+    public static final String EVIDENCIA_REQUERIDA = "EVIDENCIA_REQUERIDA";
+    public static final String CANAL_SIN_DATOS = "CANAL_SIN_DATOS";
+    public static final String FIRMA_INVALIDA = "FIRMA_INVALIDA";
     public static final String ERROR_INTERNO = "ERROR_INTERNO";
 
     private CodigosError() {

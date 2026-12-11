@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Cliente del sistema (tenant). En esta rama solo se lee; su administración llega con los roles.
+ * Cliente del sistema (tenant). Por ahora solo se lee: para el multi-consultorio y los recordatorios.
  */
 @Getter
 @Setter
@@ -32,6 +32,15 @@ public class Consultorio {
 
     @Column(length = 11)
     private String ruc;
+
+    @Column(length = 255)
+    private String direccion;
+
+    @Column(length = 100)
+    private String distrito;
+
+    @Column(length = 20)
+    private String telefono;
 
     @Column(name = "zona_horaria", nullable = false, length = 50)
     private String zonaHoraria;
