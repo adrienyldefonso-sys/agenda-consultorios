@@ -14,8 +14,8 @@ Cada rama sale de `main`, se trabaja de forma aislada y vuelve a `main` con un P
 | 2 | `feature/database-profesional` | Modelo de datos profesional (HL7 FHIR, Ley 29733, disponibilidad, auditoría) | ✅ Hecho |
 | 3 | `feature/backend-base` | API REST en Spring Boot con pacientes y citas | ✅ Hecho |
 | 4 | `feature/backend-auth` | Inicio de sesión con JWT, roles y tokens de refresco | ✅ Hecho |
-| 5 | `feature/backend-notificaciones` | Recordatorios automáticos por WhatsApp, correo y Telegram | 🟡 En revisión |
-| 6 | `feature/frontend` | Interfaz web con calendario | ⏳ Pendiente |
+| 5 | `feature/backend-notificaciones` | Recordatorios automáticos por WhatsApp, correo y Telegram | ✅ Hecho |
+| 6 | `feature/frontend` | Interfaz web con calendario | 🟡 En revisión |
 | 7 | `feature/deploy` | Publicación gratuita en internet y material para el CV | ⏳ Pendiente |
 
 ```mermaid
@@ -116,7 +116,7 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 5. `feature/backend-notificaciones` 🟡 En revisión
+## 5. `feature/backend-notificaciones` ✅ Hecho
 
 **Objetivo**: enviar los recordatorios automáticos, que es el valor principal del producto.
 
@@ -140,21 +140,22 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 6. `feature/frontend` ⏳ Pendiente
+## 6. `feature/frontend` 🟡 En revisión
 
 **Objetivo**: interfaz web que la recepcionista pueda usar todo el día.
 
 **Alcance**
 - React + Vite + TypeScript + Tailwind CSS.
 - FullCalendar con vistas día, semana y mes por doctor; arrastrar para reprogramar.
-- Pantallas: login, calendario, pacientes (lista, búsqueda, ficha), cita (crear, cambiar estado), configuración de horarios.
+- Pantallas: login, calendario, pacientes (lista, búsqueda, ficha), cita (crear, cambiar estado), consentimientos y seguimiento de recordatorios.
+- La configuración de horarios queda para una rama posterior: el backend todavía no expone endpoints para editarlos.
 - Cliente HTTP con renovación automática del token de refresco.
 - Formularios con validación y mensajes en español; diseño adaptable a celular.
 
 **Criterios de terminado**
-- [ ] Flujo completo: iniciar sesión, registrar paciente, agendar cita y verla en el calendario.
-- [ ] Los errores `ProblemDetail` del backend se muestran de forma clara.
-- [ ] Funciona en celular y escritorio.
+- [x] Flujo completo: iniciar sesión, registrar paciente, agendar cita y verla en el calendario (probado en navegador contra el backend y la base demo).
+- [x] Los errores `ProblemDetail` del backend se muestran de forma clara.
+- [x] Funciona en celular y escritorio.
 
 ---
 

@@ -133,6 +133,15 @@ async function procesar<T>(respuesta: Response): Promise<T> {
 }
 
 async function leerError(respuesta: Response): Promise<ErrorApi> {
+  if (respuesta.headers.get('x-agenda-aviso') === 'respuesta-de-otro-servidor') {
+    return new ErrorApi({
+      status: respuesta.status,
+      title: 'El backend no es el de la agenda',
+      detail:
+        'Respondió otro programa en el puerto del backend (pidió usuario y contraseña Basic). ' +
+        'Revisa que Spring Boot esté corriendo o usa otro puerto con BACKEND_URL (ver README).',
+    })
+  }
   try {
     const problema = (await respuesta.json()) as ProblemDetail
     return new ErrorApi({ ...problema, status: problema.status ?? respuesta.status })

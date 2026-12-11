@@ -28,6 +28,15 @@ Abre http://localhost:5173 e inicia sesión con un usuario demo, por ejemplo `re
 
 En desarrollo, Vite reenvía `/api` al backend, así que el navegador ve un solo origen y no hace falta CORS. En producción la URL del backend se define en `VITE_API_URL` (ver `.env.example`).
 
+**Si el puerto 8080 está ocupado** por otro programa (pasa con Oracle Database XE, Jenkins o Tomcat), el login falla o el navegador pide un usuario y contraseña que no son de la agenda. Para averiguar qué programa es, corre `netstat -ano | findstr :8080` y luego `tasklist /FI "PID eq <número>"`. Para usar otro puerto, levanta el backend y el frontend así:
+
+```powershell
+# Terminal 1 (backend-springboot)
+$env:PORT="8081"; .\mvnw.cmd spring-boot:run
+# Terminal 2 (frontend-react)
+$env:BACKEND_URL="http://localhost:8081"; npm run dev
+```
+
 | Comando | Qué hace |
 |---|---|
 | `npm run dev` | Servidor de desarrollo con recarga en caliente |
