@@ -50,6 +50,19 @@ spring:
       pageable:
         max-page-size: 100
 
+  # Correo de los recordatorios. Con Gmail: verificación en dos pasos + contraseña de aplicación.
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PUERTO:587}
+    username: ${SMTP_USUARIO:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
 server:
   port: ${PORT:8080}
   error:
@@ -68,6 +81,31 @@ agenda:
     duracion-refresco: 7d
     max-intentos: 5
     duracion-bloqueo: 15m
+  notificaciones:
+    # Scheduler de recordatorios: cada 15 minutos, una sola instancia a la vez (ShedLock)
+    programador-activo: ${NOTIFICACIONES_ACTIVAS:true}
+    cron: "0 */15 * * * *"
+    anticipacion: 24h
+    # Intentos por canal; la espera entre intentos se duplica (5, 10, 20 min) y luego pasa al respaldo
+    max-intentos: 3
+    espera-base: 5m
+    whatsapp:
+      habilitado: ${WHATSAPP_HABILITADO:false}
+      url-api: https://graph.facebook.com
+      version-api: ${WHATSAPP_VERSION_API:v24.0}
+      phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+      token: ${WHATSAPP_TOKEN:}
+      plantilla: ${WHATSAPP_PLANTILLA:recordatorio_cita}
+      idioma: ${WHATSAPP_IDIOMA:es}
+      token-verificacion: ${WHATSAPP_TOKEN_VERIFICACION:}
+      secreto-app: ${WHATSAPP_SECRETO_APP:}
+    correo:
+      habilitado: ${CORREO_HABILITADO:false}
+      remitente: ${CORREO_REMITENTE:}
+    telegram:
+      habilitado: ${TELEGRAM_HABILITADO:false}
+      url-api: https://api.telegram.org
+      token: ${TELEGRAM_TOKEN:}
 
 springdoc:
   api-docs:
@@ -78,6 +116,10 @@ springdoc:
     tags-sorter: alpha
 
 management:
+  health:
+    # El servidor SMTP es externo y opcional: que no tumbe el health check
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

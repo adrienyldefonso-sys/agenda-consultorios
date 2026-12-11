@@ -1,6 +1,7 @@
 package pe.agendaconsultorios.cita;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -47,4 +48,25 @@ public interface CitaRepository extends JpaRepository<Cita, Long>, JpaSpecificat
                and c.inicio >= :desde
             """)
     long contarActivasDesde(Long pacienteId, LocalDateTime desde);
+
+    /**
+     * Citas activas que empiezan dentro de la ventana del recordatorio, de pacientes que
+     * aceptan recordatorios y que todavía no tienen su recordatorio de 24 horas por ningún canal.
+     */
+    @Query("""
+            select c from Cita c
+              join fetch c.paciente p
+              join fetch c.doctor
+             where c.estado in (pe.agendaconsultorios.cita.EstadoCita.PENDIENTE,
+                                pe.agendaconsultorios.cita.EstadoCita.CONFIRMADA)
+               and c.inicio > :desde
+               and c.inicio <= :hasta
+               and p.aceptaRecordatorios = true
+               and p.eliminadoEn is null
+               and not exists (select 1 from pe.agendaconsultorios.notificacion.Recordatorio r
+                                where r.cita = c
+                                  and r.tipo = pe.agendaconsultorios.notificacion.TipoRecordatorio.RECORDATORIO_24H)
+             order by c.inicio
+            """)
+    List<Cita> paraRecordar(LocalDateTime desde, LocalDateTime hasta);
 }

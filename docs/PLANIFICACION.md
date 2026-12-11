@@ -12,9 +12,9 @@ Cada rama sale de `main`, se trabaja de forma aislada y vuelve a `main` con un P
 |---|---|---|---|
 | 1 | `feature/database-schema` | Esquema inicial de la base de datos y entorno Docker | ✅ Hecho |
 | 2 | `feature/database-profesional` | Modelo de datos profesional (HL7 FHIR, Ley 29733, disponibilidad, auditoría) | ✅ Hecho |
-| 3 | `feature/backend-base` | API REST en Spring Boot con pacientes y citas | 🟡 En curso |
-| 4 | `feature/backend-auth` | Inicio de sesión con JWT, roles y tokens de refresco | ⏳ Pendiente |
-| 5 | `feature/backend-notificaciones` | Recordatorios automáticos por WhatsApp, correo y Telegram | ⏳ Pendiente |
+| 3 | `feature/backend-base` | API REST en Spring Boot con pacientes y citas | ✅ Hecho |
+| 4 | `feature/backend-auth` | Inicio de sesión con JWT, roles y tokens de refresco | ✅ Hecho |
+| 5 | `feature/backend-notificaciones` | Recordatorios automáticos por WhatsApp, correo y Telegram | 🟡 En revisión |
 | 6 | `feature/frontend` | Interfaz web con calendario | ⏳ Pendiente |
 | 7 | `feature/deploy` | Publicación gratuita en internet y material para el CV | ⏳ Pendiente |
 
@@ -64,7 +64,7 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 3. `feature/backend-base` 🟡 En curso
+## 3. `feature/backend-base` ✅ Hecho
 
 **Objetivo**: primera versión de la API REST, con una arquitectura que aguante las ramas siguientes sin rehacerse.
 
@@ -78,7 +78,7 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 - CRUD de pacientes con borrado lógico y restauración, y bloqueo optimista.
 - Citas: crear, listar por rango, editar, reprogramar y cambiar de estado siguiendo HL7 FHIR.
 - Validación de disponibilidad (horario del doctor, feriados y bloqueos) con opción de sobrecupo autorizado.
-- Multi-consultorio: toda consulta filtra por `consultorio_id`. Mientras no exista login, el consultorio llega en la cabecera `X-Consultorio-Id`.
+- Multi-consultorio: toda consulta filtra por `consultorio_id` (en esta rama, por la cabecera temporal `X-Consultorio-Id`; la rama 4 la reemplazó por el JWT).
 - OpenAPI 3 con Swagger UI, perfiles `dev` y `prod`, Actuator para salud.
 - Pruebas unitarias, de controlador y de integración con Testcontainers (MySQL real).
 
@@ -94,29 +94,29 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 4. `feature/backend-auth` ⏳ Pendiente
+## 4. `feature/backend-auth` ✅ Hecho
 
 **Objetivo**: que solo usuarios registrados usen la API y cada uno vea únicamente lo que su rol permite.
 
 **Alcance**
-- Spring Security 7 sin estado, con JWT de acceso de corta duración (15 min) firmado con HS256 o RS256.
-- Token de refresco rotativo: se guarda solo su hash SHA-256 en `tokens_refresco`; al usarse se revoca y se emite uno nuevo (detección de reutilización).
+- Spring Security 7 sin estado, como servidor de recursos OAuth 2.0, con JWT de acceso de corta duración (15 min) firmado con HS256.
+- Token de refresco rotativo: se guarda solo su hash SHA-256 en `tokens_refresco`; al usarse se revoca y se emite uno nuevo. Si se reutiliza uno ya usado, se cierran todas las sesiones del usuario.
 - Endpoints `POST /api/v1/auth/login`, `/refresh`, `/logout` y `GET /api/v1/auth/me`.
 - Roles `ADMIN`, `DOCTOR` y `RECEPCION` con `@PreAuthorize`. Un doctor solo ve su propia agenda.
 - El consultorio se toma del JWT y reemplaza la cabecera `X-Consultorio-Id`.
-- Bloqueo de cuenta tras 5 intentos fallidos (`intentos_fallidos`, `bloqueado_hasta`).
-- `AuditorAware` llena `creado_por` y `actualizado_por`; la tabla `auditoria` registra inicios de sesión y cambios.
+- Bloqueo de cuenta tras 5 intentos fallidos (`intentos_fallidos`, `bloqueado_hasta`) durante 15 minutos.
+- `AuditorAware` llena `creado_por` y `actualizado_por`; la tabla `auditoria` registra inicios de sesión, lecturas de fichas de pacientes y cambios.
 - CORS configurado para el frontend.
 
 **Criterios de terminado**
-- [ ] Sin token, todo endpoint (salvo login, salud y Swagger) responde `401`.
-- [ ] Con un rol sin permiso responde `403`.
-- [ ] Reutilizar un token de refresco revoca toda la familia de tokens.
-- [ ] Pruebas de seguridad por rol y de aislamiento entre consultorios con JWT.
+- [x] Sin token, todo endpoint (salvo login, salud y Swagger) responde `401`.
+- [x] Con un rol sin permiso responde `403`.
+- [x] Reutilizar un token de refresco cierra todas las sesiones del usuario.
+- [x] Pruebas de seguridad por rol y de aislamiento entre consultorios con JWT (78 pruebas, 32 contra MySQL real).
 
 ---
 
-## 5. `feature/backend-notificaciones` ⏳ Pendiente
+## 5. `feature/backend-notificaciones` 🟡 En revisión
 
 **Objetivo**: enviar los recordatorios automáticos, que es el valor principal del producto.
 
@@ -133,10 +133,10 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 - Reintentos con espera creciente (`proximo_intento_en`).
 
 **Criterios de terminado**
-- [ ] Un recordatorio real llega por WhatsApp a un número de prueba.
-- [ ] Tocar "Confirmar" en WhatsApp cambia la cita a `CONFIRMADA`.
-- [ ] Si WhatsApp falla, se reintenta y luego se usa el canal de respaldo.
-- [ ] Pruebas con WireMock para las APIs externas.
+- [ ] Un recordatorio real llega por WhatsApp a un número de prueba (pendiente: crear la app en Meta for Developers y aprobar la plantilla; pasos en `backend-springboot/README.md`).
+- [x] Tocar "Confirmar" en WhatsApp cambia la cita a `CONFIRMADA` (probado con notificaciones firmadas como las de Meta).
+- [x] Si WhatsApp falla, se reintenta y luego se usa el canal de respaldo.
+- [x] Pruebas con WireMock para las APIs externas (105 pruebas, 51 contra MySQL real).
 
 ---
 
