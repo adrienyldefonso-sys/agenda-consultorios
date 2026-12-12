@@ -1,0 +1,49 @@
+# Blueprint de Render para el backend (plan gratuito).
+# En Render: New > Blueprint > elige este repositorio. Los valores marcados con
+# sync: false se piden en pantalla y nunca se guardan en GitHub.
+# Guía completa: docs/DESPLIEGUE.md
+services:
+  - type: web
+    name: agenda-backend
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerfilePath: ./backend-springboot/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    # Solo se vuelve a desplegar si cambia el backend o las migraciones
+    buildFilter:
+      paths:
+        - backend-springboot/**
+        - database-mysql/migraciones/**
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # jdbc:mysql://HOST:PUERTO/railway?connectionTimeZone=America/Lima&characterEncoding=UTF-8&sslMode=REQUIRED
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Render genera una clave aleatoria segura para firmar los JWT
+      - key: JWT_SECRETO
+        generateValue: true
+      # URL del frontend en Vercel, por ejemplo https://agenda-consultorios.vercel.app
+      - key: CORS_ORIGENES
+        sync: false
+      - key: SWAGGER_ENABLED
+        value: "true"
+      # Recordatorios: se activan cuando se configuren las credenciales de cada canal
+      - key: WHATSAPP_HABILITADO
+        value: "false"
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_TOKEN_VERIFICACION
+        sync: false
+      - key: WHATSAPP_SECRETO_APP
+        sync: false

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 
 import { AlertaError } from '../componentes/AlertaError'
@@ -13,6 +13,17 @@ export function PaginaLogin() {
   const [password, setPassword] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const [lento, setLento] = useState(false)
+
+  // En el plan gratuito el servidor se duerme tras 15 minutos sin uso y tarda cerca de un minuto en despertar
+  useEffect(() => {
+    if (!enviando) return
+    const temporizador = setTimeout(() => setLento(true), 4000)
+    return () => {
+      clearTimeout(temporizador)
+      setLento(false)
+    }
+  }, [enviando])
 
   const destino = (ubicacion.state as { desde?: string } | null)?.desde ?? '/agenda'
   if (usuario) {
@@ -73,12 +84,18 @@ export function PaginaLogin() {
 
           <AlertaError error={error} titulo="No se pudo iniciar sesión" />
 
+          {lento && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+              El servidor está despertando, puede tardar hasta un minuto la primera vez.
+            </p>
+          )}
+
           <Boton type="submit" cargando={enviando} disabled={!email || !password} className="w-full">
             Ingresar
           </Boton>
         </form>
 
-        {import.meta.env.DEV && (
+        {(import.meta.env.DEV || import.meta.env.VITE_MODO_DEMO === 'true') && (
           <p className="mt-4 text-center text-xs text-slate-500">
             Datos demo: recepcion@consultoriodemo.pe · Demo1234!
           </p>
