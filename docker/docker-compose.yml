@@ -1,10 +1,14 @@
 # Entorno local de la Agenda para Consultorios.
-# Por ahora solo levanta la base de datos; el backend y el frontend se
-# agregarán en sus propias ramas.
 #
 # Uso (desde la carpeta docker/):
-#   copy .env.example .env      (PowerShell: Copy-Item .env.example .env)
-#   docker compose up -d
+#   Copy-Item .env.example .env
+#
+#   Solo la base de datos (para correr el backend desde el IDE o con mvnw):
+#     docker compose up -d
+#
+#   Todo el sistema (base + backend + frontend) en contenedores:
+#     docker compose --profile completo up -d --build
+#     Frontend: http://localhost:5173   API y Swagger: http://localhost:8080/swagger-ui.html
 #
 # Los scripts de /docker-entrypoint-initdb.d solo se ejecutan la PRIMERA vez,
 # cuando el volumen está vacío. Para recargarlos: docker compose down -v
@@ -43,6 +47,40 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  backend:
+    profiles: [completo]
+    build:
+      context: ..
+      dockerfile: backend-springboot/Dockerfile
+    container_name: agenda-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE:-agenda_consultorios}?connectionTimeZone=America/Lima&characterEncoding=UTF-8
+      DB_USER: ${MYSQL_USER:-agenda}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-agenda_local_123}
+      # La base de este compose ya trae V1 y V2 (scripts de inicio): Flyway la marca como versión 2
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+      JWT_SECRETO: ${JWT_SECRETO:-local-compose-cambiar-0123456789abcdef0123456789abcdef}
+      CORS_ORIGENES: http://localhost:5173
+      SWAGGER_ENABLED: "true"
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+
+  frontend:
+    profiles: [completo]
+    build:
+      context: ../frontend-react
+    container_name: agenda-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   mysql_data:

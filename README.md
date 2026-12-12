@@ -1,8 +1,45 @@
 # Agenda para Consultorios con Recordatorios por WhatsApp
 
+[![CI](https://github.com/adrienyldefonso-sys/agenda-consultorios/actions/workflows/ci.yml/badge.svg)](https://github.com/adrienyldefonso-sys/agenda-consultorios/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
+![React 19](https://img.shields.io/badge/React-19-61DAFB)
+![MySQL 8](https://img.shields.io/badge/MySQL-8-4479A1)
+
 Aplicación web para que consultorios (médicos, dentales, psicológicos, etc.) en Perú gestionen sus citas y envíen recordatorios automáticos a sus pacientes por WhatsApp, con correo y Telegram como respaldo.
 
 Proyecto creado por **Becker** y **Sheila**, pensado para venderse a consultorios reales y como proyecto de portafolio.
+
+---
+
+## Demo
+
+![Recorrido por la aplicación](docs/capturas/demo.gif)
+
+- **Aplicación:** _pendiente de publicar_ (Vercel)
+- **API y Swagger:** _pendiente de publicar_ (Render)
+- **Usuario de prueba:** `recepcion@consultoriodemo.pe` · contraseña `Demo1234!` (también `admin@` y `dra.quispe@consultoriodemo.pe`)
+
+> El backend está en el plan gratuito de Render: si nadie lo usó en los últimos 15 minutos, el primer ingreso puede tardar cerca de un minuto.
+
+| Agenda semanal por doctor | Detalle de cita y recordatorio de WhatsApp |
+|---|---|
+| ![Agenda semanal](docs/capturas/02-agenda-semana.png) | ![Detalle de cita](docs/capturas/03-detalle-cita.png) |
+| **Ficha del paciente con consentimientos (Ley 29733)** | **API documentada con Swagger** |
+| ![Ficha del paciente](docs/capturas/05-ficha-paciente.png) | ![Swagger](docs/capturas/07-swagger.png) |
+
+<p align="center"><img src="docs/capturas/06-movil.png" alt="Vista en celular" width="280"></p>
+
+### Probarlo en tu PC
+
+Con Docker Desktop, desde la carpeta `docker/`:
+
+```powershell
+Copy-Item .env.example .env
+docker compose --profile completo up -d --build
+```
+
+Abre http://localhost:5173. Más detalles en [`docker/README.md`](docker/README.md); para publicarlo gratis, [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
 ---
 
@@ -16,7 +53,8 @@ Proyecto creado por **Becker** y **Sheila**, pensado para venderse a consultorio
 | Frontend | React + Vite + Tailwind CSS + FullCalendar |
 | Base de datos | MySQL / MariaDB |
 | Entorno local | Docker y Docker Compose |
-| Despliegue (gratis) | Vercel para el frontend; Railway o Render para el backend y la base de datos |
+| Despliegue (gratis) | Vercel (frontend), Render con Docker (backend) y Railway (MySQL) |
+| Calidad | GitHub Actions: pruebas del backend con Testcontainers, lint y pruebas del frontend, y build de las imágenes Docker |
 
 Por ahora no se usa ninguna API de pago.
 
@@ -31,7 +69,7 @@ agenda-consultorios/
 ├── database-mysql/        Scripts SQL de la base de datos
 │   ├── migraciones/       Creación y cambios de tablas, en orden
 │   └── semillas/          Datos de prueba
-├── docker/                Dockerfiles y docker-compose para levantar todo en local
+├── docker/                docker-compose para levantar la base o el sistema completo en local
 ├── docs/                  Documentación: arquitectura, decisiones, guías de despliegue
 └── README.md              Este archivo (incluye la bitácora de avances)
 ```
@@ -55,6 +93,7 @@ Cada paso del proyecto se registra aquí, del más reciente al más antiguo.
 
 | Fecha | Paso | Detalle |
 |---|---|---|
+| 2026-12-12 | 9. Despliegue y CI | Rama `feature/deploy`: Dockerfile multi-etapa del backend (JRE, usuario sin privilegios, ajustado a 512 MB) y del frontend (Nginx que reenvía `/api` al backend), perfil `completo` de docker-compose para levantar todo con un comando, GitHub Actions con pruebas del backend en Testcontainers, lint, pruebas y build del frontend y construcción de las imágenes, blueprint `render.yaml`, `vercel.json` y guía [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) para Railway (MySQL), Render (backend) y Vercel (frontend). Aviso de “servidor despertando” en el login, datos demo en hora de Lima aunque el servidor esté en UTC, capturas y GIF del recorrido. |
 | 2026-12-11 | 8. Interfaz web | Rama `feature/frontend`: React 19 + TypeScript + Vite + Tailwind CSS 4. Calendario FullCalendar por doctor con vistas día, semana, mes y lista, agendar seleccionando un horario y reprogramar arrastrando (con sobrecupo autorizado si cae fuera de la disponibilidad). Detalle de cita con cambios de estado según el rol y seguimiento de recordatorios de WhatsApp, pacientes con búsqueda y validación, ficha con consentimientos e historial (Ley 29733). Cliente HTTP con renovación automática y de un solo vuelo del token de refresco, errores ProblemDetail claros, carga diferida de páginas, diseño adaptable a celular y 17 pruebas con Vitest y Testing Library. |
 | 2026-12-11 | 7. Recordatorios automáticos | Rama `feature/backend-notificaciones`: scheduler cada 15 minutos con bloqueo distribuido ShedLock (migración `V3__notificaciones.sql`) que programa el recordatorio de 24 horas por el canal preferido del paciente, solo con consentimiento vigente (Ley 29733). Canales WhatsApp Cloud API (plantilla con botones Confirmar / Cancelar), correo SMTP y Telegram Bot API, con reintentos de espera creciente y paso automático al canal de respaldo. Endpoints de consentimientos con evidencia e historial de solo inserción, webhook de WhatsApp con verificación de token y firma `X-Hub-Signature-256` que registra entregado / leído y confirma o cancela la cita según el botón, seguimiento de recordatorios por cita y 105 pruebas (WireMock para las APIs externas y 51 contra MySQL real). |
 | 2026-12-08 | 6. Autenticación y roles | Rama `feature/backend-auth`: Spring Security 7 como servidor de recursos OAuth 2.0 con JWT HS256 de 15 minutos, tokens de refresco de un solo uso guardados como hash SHA-256 y con detección de reutilización (cierra todas las sesiones), bloqueo de cuenta tras 5 intentos fallidos, roles ADMIN / RECEPCION / DOCTOR con `@PreAuthorize` (el doctor solo ve y atiende su agenda), consultorio tomado del JWT en lugar de la cabecera `X-Consultorio-Id`, auditoría de sesiones, lecturas y cambios (Ley 29733), CORS para el frontend, Swagger con botón Authorize y 78 pruebas (32 de integración con MySQL real). |

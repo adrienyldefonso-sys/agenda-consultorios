@@ -17,6 +17,8 @@
 -- =====================================================================
 
 SET NAMES utf8mb4;
+-- Fechas en hora de Lima aunque el servidor esté en UTC (Railway, nubes en general)
+SET time_zone = '-05:00';
 
 -- Consultorio ----------------------------------------------------------
 INSERT INTO consultorios (id, nombre, ruc, direccion, distrito, ciudad, telefono, email) VALUES

@@ -15,8 +15,8 @@ Cada rama sale de `main`, se trabaja de forma aislada y vuelve a `main` con un P
 | 3 | `feature/backend-base` | API REST en Spring Boot con pacientes y citas | ✅ Hecho |
 | 4 | `feature/backend-auth` | Inicio de sesión con JWT, roles y tokens de refresco | ✅ Hecho |
 | 5 | `feature/backend-notificaciones` | Recordatorios automáticos por WhatsApp, correo y Telegram | ✅ Hecho |
-| 6 | `feature/frontend` | Interfaz web con calendario | 🟡 En revisión |
-| 7 | `feature/deploy` | Publicación gratuita en internet y material para el CV | ⏳ Pendiente |
+| 6 | `feature/frontend` | Interfaz web con calendario | ✅ Hecho |
+| 7 | `feature/deploy` | Publicación gratuita en internet y material para el CV | 🟡 En curso |
 
 ```mermaid
 flowchart LR
@@ -140,7 +140,7 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 6. `feature/frontend` 🟡 En revisión
+## 6. `feature/frontend` ✅ Hecho
 
 **Objetivo**: interfaz web que la recepcionista pueda usar todo el día.
 
@@ -159,21 +159,23 @@ Las ramas 5 y 6 dependen de la 4 (necesitan usuarios y roles) pero no entre sí,
 
 ---
 
-## 7. `feature/deploy` ⏳ Pendiente
+## 7. `feature/deploy` 🟡 En curso
 
 **Objetivo**: tener el sistema publicado gratis y listo para mostrar en el CV y a clientes.
 
 **Alcance**
 - Dockerfile del backend (multi-etapa) y `docker-compose` completo para local.
-- Frontend en Vercel; backend y MySQL en Railway o Render.
+- Frontend en Vercel, backend en Render (Docker) y MySQL en Railway. Aiven retiró su MySQL gratuito, Render solo ofrece PostgreSQL y TiDB no admite triggers (detalle en [`DESPLIEGUE.md`](DESPLIEGUE.md)).
 - GitHub Actions: compilar y probar en cada Pull Request.
 - Variables de entorno y secretos fuera del código.
 - Capturas de pantalla y GIF del flujo para el README y el CV.
 
 **Criterios de terminado**
-- [ ] URL pública del frontend y de Swagger funcionando.
+- [x] Imágenes Docker probadas como en producción: base vacía, perfil `prod`, 512 MB de memoria.
+- [x] Guía de despliegue paso a paso en [`DESPLIEGUE.md`](DESPLIEGUE.md) y blueprint `render.yaml`.
+- [x] README raíz con capturas, GIF y usuario de prueba.
 - [ ] CI en verde en `main`.
-- [ ] README raíz con capturas, enlace a la demo y usuario de prueba.
+- [ ] URL pública del frontend y de Swagger funcionando (requiere crear las cuentas de Railway, Render y Vercel).
 
 ---
 

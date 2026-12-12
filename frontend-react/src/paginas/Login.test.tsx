@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,5 +64,24 @@ describe('inicio de sesión', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Correo o contraseña incorrectos.')
     expect(fetchFalso).toHaveBeenCalledTimes(1) // el login no intenta refrescar con 401
+  })
+
+  it('avisa que el servidor está despertando si el login tarda', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fetchFalso.mockReturnValueOnce(new Promise(() => {})) // el servidor no responde todavía
+      montar()
+
+      const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      await usuario.type(screen.getByLabelText('Correo'), 'recepcion@consultoriodemo.pe')
+      await usuario.type(screen.getByLabelText('Contraseña'), 'Demo1234!')
+      await usuario.click(screen.getByRole('button', { name: /Ingresar/ }))
+
+      expect(screen.queryByText(/servidor está despertando/)).not.toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(4100))
+      expect(screen.getByText(/servidor está despertando/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

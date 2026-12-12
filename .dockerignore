@@ -1,0 +1,11 @@
+# Contexto de construcción de las imágenes (raíz del repositorio)
+.git
+.github
+**/node_modules
+**/dist
+**/target
+**/.env
+**/.env.*
+!**/.env.example
+docs
+*.md
